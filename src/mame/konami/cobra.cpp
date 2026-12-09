@@ -3496,6 +3496,12 @@ void cobra_state::init_racjamdx()
 {
 	init_cobra();
 
+	// the main CPU waits for the GFX CPU to free a command buffer by polling
+	// it with a delay loop (fmul, frsp, bdnz 1000 times) in between: most of
+	// its time in the race; each pass of the loop takes 15 cycles instead of
+	// 3, the loop runs a fifth as often for the same emulated time
+	m_maincpu->ppcdrc_add_hotspot(0x00004b84, 0xfc210032, 12);
+
 	m_racjamdx_patch_sub = true;
 
 	// HACK: ROM hacks for sub board...
