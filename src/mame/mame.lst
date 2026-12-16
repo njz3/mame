@@ -1099,6 +1099,7 @@ odeontw2
 
 @source:amiga/mquake.cpp
 mquake
+sentessd
 
 @source:amiga/upscope.cpp
 upscope
@@ -10044,6 +10045,7 @@ qos
 qosa
 qosb
 quizvadr
+quizvadra
 trebltop
 
 @source:bfm/bfm_ad5sw.cpp
@@ -15929,6 +15931,7 @@ bw2
 apexc
 
 @source:bordun/att.cpp
+dahuangf
 lianhp2
 lianhp2a
 lianhp3
@@ -15961,6 +15964,7 @@ sstar97
 sstar97a
 sstar97b
 sstar97jb
+sstr3in1
 superb2k
 tigerslt
 zuanshi2
@@ -17638,6 +17642,7 @@ brkthruj
 brkthrut
 brkthruu
 darwin
+evolution
 forcebrk
 
 @source:dataeast/btime.cpp
@@ -18691,6 +18696,7 @@ pongboo2
 royalmah
 royalmj
 rkjanoh2
+schange
 seljan
 suzume
 tahjong
@@ -18817,6 +18823,7 @@ phatt
 procuss
 proteus1
 proteusxr
+proteusxrpl
 vintkeys
 
 @source:ensoniq/enmirage.cpp
@@ -21217,6 +21224,7 @@ smondial2
 @source:hitachi/b16.cpp
 b16
 b16ex2
+b16zh
 
 @source:hitachi/bmjr.cpp
 bmjr
@@ -21389,6 +21397,9 @@ hp86b_004
 
 @source:hp/hp95lx.cpp
 hp95lx
+
+@source:hp/hp150.cpp
+hp150
 
 @source:hp/hp620lx.cpp
 hp620lx
@@ -21796,6 +21807,25 @@ fl7_500_gs10
 fl7_500_gs11
 fl7_500_gs12
 fl7_500_gs13
+fl7_500_gs14
+fl7_500_gs15
+fl7_500_gs16
+fl7_500_gs17
+fl7_500_gs18
+fl7_500_gs19
+fl7_500_gs20
+fl7_500_gs21
+fl7_500_gs22
+fl7_500_gs23
+fl7_500_gs24
+fl7_500_gs25
+fl7_500_gs26
+fl7_500_gs27
+fl7_500_gs28
+fl7_500_gs29
+fl7_500_gs30
+fl7_500_gs31
+fl7_500_gs32
 fl7_1000
 fl7_2000
 fl7_2k16
@@ -22009,6 +22039,7 @@ lhb3
 lhbv33c
 nkishusp
 ryukobou
+ryukobouv30
 sdmg2641c
 tygn
 vbowl
@@ -22178,10 +22209,10 @@ cjddzsp122cn
 cjddzsp126cn
 cjddzsp127cn
 cjdh2
-cjdh2a
-cjdh2b
-cjdh2c
-cjdh2d
+cjdh2_215cn
+cjdh2_311cn
+cjdh2_311cna
+cjdh2_311cnb
 cjjl
 cjgdy
 dahuaxy
@@ -26203,6 +26234,7 @@ ddboy
 ddboya
 fuusenpn
 imohorip
+kungfukd
 mariorou
 shuriboy
 slimekun
@@ -26631,6 +26663,9 @@ polynetw
 pootan
 pooyan
 pooyans
+
+@source:konami/ppstatn.cpp
+ppstatn
 
 @source:konami/qdrmfgp.cpp
 qdrmfgp
@@ -30383,6 +30418,9 @@ ultennis
 ultennisj
 westerns
 
+@source:misc/asahi_z80.cpp
+asset
+
 @source:misc/astrafr.cpp
 as_acp
 as_bbr
@@ -30620,6 +30658,22 @@ fun4a
 @source:misc/banpresto_bpsc68000.cpp
 csdaruma
 lnumbers
+
+@source:misc/banpresto_tomy_h8s.cpp
+anpanmct
+cmcwa
+cscaoysd
+dbzbgck
+dbzbgck10
+dchopper
+gkitarou
+gyakyu
+kghmytda
+pmsgk
+satoyama
+youkai
+yujogs
+zoids
 
 @source:misc/beaminv.cpp
 beaminv
@@ -32147,6 +32201,7 @@ icproul
 jkrbonus
 jokercar
 jokerush
+jumboch2
 kmhpan
 lespendu
 lespenduj
@@ -32678,12 +32733,19 @@ yoyospel
 megaturbo
 
 @source:misc/menghong.cpp
+cheshen
 fkddz2
+fkddz2jqb
+fkddz3
+fkddz3a
+fkpdk
 jpddz
 jpddza
 jzst
+lzddz
 menghong
 menghonga
+nbtx
 pljh2
 sandayi
 wakeng
@@ -33719,6 +33781,11 @@ pushover
 sm_ngacc
 sm_ultng
 
+@source:misc/syvg.cpp
+luckyvl
+szjl
+zhonggmj
+
 @source:misc/tapatune.cpp
 smartoss
 srockbwl
@@ -33757,6 +33824,7 @@ timelimt
 
 @source:misc/tjf_vr0.cpp
 baibians
+baibianss
 btlfront
 cjmx
 crzclass
@@ -34820,6 +34888,7 @@ valkyrie
 
 @source:namco/namcos10.cpp
 ballpom
+ccshinch
 chocovdr
 dicerom
 g13jnr
@@ -35311,6 +35380,7 @@ pc88va2
 @source:nec/pc9801.cpp
 pc9801
 pc9801bx2
+pc9801da
 pc9801dx
 pc9801f
 pc9801fs
@@ -35333,10 +35403,12 @@ pc486se
 pc486mu
 
 @source:nec/pc9821.cpp
+pc9801bx4
 pc9821
 pc9821ap2
 pc9821as
 pc9821ce
+pc9821cx2
 pc9821cx3
 pc9821nr15
 pc9821nr166
@@ -35344,7 +35416,11 @@ pc9821nw150
 pc9821ra20
 pc9821ra266
 pc9821ra333
+pc9821ra40
+pc9821v166
+pc9821v200
 pc9821xa16
+pc9821xa7
 pc9821xv13
 
 @source:nec/pc98ha.cpp
@@ -36189,6 +36265,7 @@ lxccplan
 lxcmc250
 lxcmcy
 lxcmcyba
+lxcmcybao
 lxcmcybt
 lxcmcyco
 lxcmcycr
@@ -36698,6 +36775,9 @@ noki8210
 noki8250
 noki8850
 noki8890
+
+@source:northstar/advantage.cpp
+nsadvant
 
 @source:northstar/horizon.cpp
 nshrz
@@ -41387,6 +41467,7 @@ fvipersa
 fvipersb
 gunblade
 hotd
+hotdau
 hotdo
 hotdp
 hpyagu98
@@ -43988,22 +44069,6 @@ aws220
 @source:skeleton/ax20.cpp
 ax20
 
-@source:skeleton/banpresto_tomy_h8s.cpp
-anpanmct
-cmcwa
-cscaoysd
-dbzbgck
-dbzbgck10
-dchopper
-gkitarou
-gyakyu
-kghmytda
-pmsgk
-satoyama
-youkai
-yujogs
-zoids
-
 @source:skeleton/basf7100.cpp
 basf7120
 
@@ -44343,10 +44408,6 @@ poemzet2
 
 @source:skeleton/i7000.cpp
 i7000
-
-@source:skeleton/iam2.cpp
-szjl
-zhonggmj
 
 @source:skeleton/icatel.cpp
 icatel
@@ -44784,9 +44845,6 @@ systec
 @source:skeleton/systel1.cpp
 systel100
 
-@source:skeleton/syvg.cpp
-luckyvl
-
 @source:skeleton/tamagotchi_pix.cpp
 precur2w
 rotom800
@@ -44889,9 +44947,11 @@ vectrix
 venteta
 
 @source:skeleton/vgame.cpp
+bsl
 cjdn
 cjlddz
 cjsjh
+cmx
 hilice
 mjxy2
 
@@ -45760,7 +45820,8 @@ modcart
 bigboss
 bishjan
 blushark
-dongshiz
+dongshiz212
+dongshizw200
 expcard
 goldenti
 humlan
@@ -45782,6 +45843,7 @@ queenbeei
 queenbeesa
 queenbn
 saklove
+skillgam
 squeenb
 strain
 tbonusal
@@ -45789,7 +45851,10 @@ trea2000
 treacity
 treacity202
 treamary
+trsocean121s
+trsocean206c
 wtrnymph
+wwwest
 xiaoao
 xplan
 xreel
@@ -48613,6 +48678,7 @@ discpal
 disppal
 lexiseal
 lexizeus
+maxicybr
 pokermor
 pokmax20
 vgcaplet
@@ -48855,7 +48921,7 @@ epo_pabj
 epo_sskj
 epo_ssk2
 
-@source:tvgames/xavix_2000.cpp
+@source:tvgames/xavix_xavix2000.cpp
 ban_omt
 ban_onep
 drgqst
@@ -48875,7 +48941,7 @@ ttv_mx
 ttv_sw
 ttv_swj
 
-@source:tvgames/xavix_2002.cpp
+@source:tvgames/xavix_superxavix.cpp
 anpanmdx
 apmj2009
 ban_bkgj
@@ -48897,6 +48963,7 @@ epo_kabj
 epo_ntpj
 epo_rgfj
 epo_tfit
+hkdraw
 maxheart
 mrangbat
 ndpbj

@@ -533,9 +533,11 @@ void apply_fogging(inout ivec4 color, uint fbzmode, uint fogmode, uint fbzcp, in
 
 		fogblend++;
 		int scale = int(uint(fogblend) << 16) >> 16;
-		fog = clamp((fog * scale) >> 8, 0, 255);
+		// the scaled difference may be negative: add the colour before clamping
+		fog = (fog * scale) >> 8;
 		if (!B(fogmode, 2))
-			fog = clamp(fog + color, 0, 255);
+			fog += color;
+		fog = clamp(fog, 0, 255);
 	}
 	color.rgb = fog.rgb;
 }
