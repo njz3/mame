@@ -8,7 +8,7 @@
 
 #include "xavix_io_image_sensor.h"
 
-class picture_image_device;
+#include "imagedev/picture.h"
 
 class xavix_duelmast_scanner_device : public xavix_analog_image_sensor_device_base
 {

@@ -8,22 +8,24 @@
 
 #include "xavix_adc.h"
 #include "xavix_anport.h"
+#include "xavix_dma.h"
+#include "xavix_intc.h"
 #include "xavix_io.h"
+#include "xavix_math.h"
 #include "xavix_pio.h"
 #include "xavix_plotter.h"
+#include "xavix_sound.h"
+#include "xavix_timer.h"
 #include "xavix_video.h"
+
+#include "cpu/m6502/xavix.h"
+
+#include "screen.h"
 
 #include <array>
 #include <span>
 #include <string>
 #include <utility>
-
-class xavix_device;
-class xavix_dma_device;
-class xavix_intc_device;
-class xavix_math_device;
-class xavix_sound_device;
-class xavix_timer_device;
 
 class xavix_soc_device : public device_t, public device_mixer_interface
 {
