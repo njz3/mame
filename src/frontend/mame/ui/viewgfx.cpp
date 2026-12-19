@@ -1039,7 +1039,7 @@ uint32_t gfx_viewer::handle_palette(mame_ui_manager &mui, render_target &target)
 			if (palette.indirect_entries() && !indirect)
 			{
 				util::stream_format(title_buf,
-						_("gfxview", u8" #%1$X \u2192 %2$X (A:%3$02X R:%4$02X G:%5$02X B:%6$02X)"),
+						_("gfxview", u8" #%1$X → %2$X (A:%3$02X R:%4$02X G:%5$02X B:%6$02X)"),
 						index, palette.pen_indirect(index),
 						col.a(), col.r(), col.g(), col.b());
 			}
@@ -1274,8 +1274,8 @@ uint32_t gfx_viewer::handle_gfxset(mame_ui_manager &mui, render_target &target)
 	if (!found_pixel)
 		util::stream_format(title_buf,
 				((gfx.source_width() == gfx.width()) && (gfx.source_height() == gfx.height())) ?
-				_("gfxview", u8" %1$d\u00d7%2$d color %7$X/%8$X") :
-				_("gfxview", u8" %1$d\u00d7%2$d (clip: %3$d:%4$d\u00d7%5$d:%6$d) color %7$X/%8$X"),
+				_("gfxview", u8" %1$d×%2$d color %7$X/%8$X") :
+				_("gfxview", u8" %1$d×%2$d (clip: %3$d:%4$d×%5$d:%6$d) color %7$X/%8$X"),
 				gfx.source_width(), gfx.source_height(),
 				gfx.origin_x(), gfx.width(), gfx.origin_y(), gfx.height(),
 				set.m_color, set.m_color_count);
@@ -1450,7 +1450,7 @@ uint32_t gfx_viewer::handle_tilemap(mame_ui_manager &mui, render_target &target)
 	else
 	{
 		util::stream_format(title_buf,
-				_("gfxview", u8" %1$d\u00d7%2$d origin (%3$d %4$d)"),
+				_("gfxview", u8" %1$d×%2$d origin (%3$d %4$d)"),
 				tilemap.width(), tilemap.height(),
 				m_tilemap.xoffs(), m_tilemap.yoffs());
 	}

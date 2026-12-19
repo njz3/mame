@@ -447,7 +447,7 @@ std::string cassette_image_device::call_display()
 	// only show the image when a cassette is loaded and the motor is on
 	if (exists() && !is_stopped() && motor_on())
 	{
-		static std::array const shapes{ u8"\u2500", u8"\u2572", u8"\u2502", u8"\u2571" };
+		static std::array const shapes{ u8"─", u8"╲", u8"│", u8"╱" };
 
 		// figure out where we are in the cassette
 		double position = get_position();
@@ -459,8 +459,8 @@ std::string cassette_image_device::call_display()
 
 		// play or record
 		auto const *const status_icon = (uistate == CASSETTE_PLAY)
-			? u8"\u25ba"
-			: u8"\u25cf";
+			? u8"►"
+			: u8"●";
 
 		// create information string
 		result = string_format("%s %s %02d:%02d (%04d) [%02d:%02d (%04d)]",
