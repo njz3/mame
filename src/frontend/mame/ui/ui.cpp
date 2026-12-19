@@ -2189,9 +2189,9 @@ int32_t mame_ui_manager::slider_volume(std::string *str, int32_t newval)
 		if (curval == -960)
 			*str = _("Mute");
 		else if (curval % 10)
-			*str = string_format(_(u8"%1$5.1f\u00a0dB"), float(curval) * 0.1F);
+			*str = string_format(_(u8"%1$5.1f\xc2\xa0" u8"dB"), float(curval) * 0.1F);
 		else
-			*str = string_format(_(u8"%1$3d\u00a0dB"), curval / 10);
+			*str = string_format(_(u8"%1$3d\xc2\xa0" u8"dB"), curval / 10);
 	}
 	return curval;
 }
@@ -2214,9 +2214,9 @@ int32_t mame_ui_manager::slider_devvol(device_sound_interface *snd, std::string 
 		if (curval == -960)
 			*str = _("Mute");
 		else if (curval % 10)
-			*str = string_format(_(u8"%1$5.1f\u00a0dB"), float(curval) * 0.1F);
+			*str = string_format(_(u8"%1$5.1f\xc2\xa0" u8"dB"), float(curval) * 0.1F);
 		else
-			*str = string_format(_(u8"%1$3d\u00a0dB"), curval / 10);
+			*str = string_format(_(u8"%1$3d\xc2\xa0" u8"dB"), curval / 10);
 	}
 	return curval;
 }
@@ -2239,9 +2239,9 @@ int32_t mame_ui_manager::slider_devvol_chan(device_sound_interface *snd, int cha
 		if (curval == -960)
 			*str = _("Mute");
 		else if (curval % 10)
-			*str = string_format(_(u8"%1$5.1f\u00a0dB"), float(curval) * 0.1F);
+			*str = string_format(_(u8"%1$5.1f\xc2\xa0" u8"dB"), float(curval) * 0.1F);
 		else
-			*str = string_format(_(u8"%1$3d\u00a0dB"), curval / 10);
+			*str = string_format(_(u8"%1$3d\xc2\xa0" u8"dB"), curval / 10);
 	}
 	return curval;
 }
@@ -2326,7 +2326,7 @@ int32_t mame_ui_manager::slider_refresh(device_video_output_interface &screen, s
 		screen.override_frame_period(attotime::from_hz(defrefresh + double(newval) * 0.001));
 
 	if (str)
-		*str = string_format(_(u8"%1$.3f\u00a0Hz"), screen.frame_period().as_hz());
+		*str = string_format(_(u8"%1$.3f\xc2\xa0Hz"), screen.frame_period().as_hz());
 	double refresh = screen.frame_period().as_hz();
 	return floor((refresh - defrefresh) * 1000.0 + 0.5);
 }

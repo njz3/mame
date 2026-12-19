@@ -357,14 +357,14 @@ static constexpr u8 ext6(u8 bc, u8 ac, u8 ab)
 static INPUT_PORTS_START(pwrmacg3)
 	PORT_START("monitor")
 	PORT_CONFNAME(0xff, 0x06, "Monitor type")
-	PORT_CONFSETTING(0x00, u8"Mac 21\" Color Display (1152\u00d7870)")          // "RGB 2 Page" or "Kong"
-	PORT_CONFSETTING(0x01, u8"Mac Portrait Display (B&W 15\" 640\u00d7870)")    // "Full Page" or "Portrait"
-	PORT_CONFSETTING(0x02, u8"Mac RGB Display (12\" 512\u00d7384)")             // "Rubik" (modified IIgs AppleColor RGB)
-	PORT_CONFSETTING(0x03, u8"Mac Two-Page Display (B&W 21\" 1152\u00d7870)")   // "2 Page"
-	PORT_CONFSETTING(0x06, u8"Mac Hi-Res Display (12-14\" 640\u00d7480)")       // "High Res"
-	PORT_CONFSETTING(ext(1, 1, 3), u8"640\u00d7480 VGA")
-	PORT_CONFSETTING(ext(2, 3, 1), u8"832\u00d7624 16\" RGB")                   // "Goldfish" or "16 inch RGB"
-	PORT_CONFSETTING(ext(3, 2, 2), u8"1024\u00d7768 19\" RGB")
+	PORT_CONFSETTING(0x00, u8"Mac 21\" Color Display (1152×870)")          // "RGB 2 Page" or "Kong"
+	PORT_CONFSETTING(0x01, u8"Mac Portrait Display (B&W 15\" 640×870)")    // "Full Page" or "Portrait"
+	PORT_CONFSETTING(0x02, u8"Mac RGB Display (12\" 512×384)")             // "Rubik" (modified IIgs AppleColor RGB)
+	PORT_CONFSETTING(0x03, u8"Mac Two-Page Display (B&W 21\" 1152×870)")   // "2 Page"
+	PORT_CONFSETTING(0x06, u8"Mac Hi-Res Display (12-14\" 640×480)")       // "High Res"
+	PORT_CONFSETTING(ext(1, 1, 3), u8"640×480 VGA")
+	PORT_CONFSETTING(ext(2, 3, 1), u8"832×624 16\" RGB")                   // "Goldfish" or "16 inch RGB"
+	PORT_CONFSETTING(ext(3, 2, 2), u8"1024×768 19\" RGB")
 	PORT_CONFSETTING(ext6(0, 0, 3), u8"Multiple Scan 14\"")
 	PORT_CONFSETTING(ext6(0, 2, 3), u8"Multiple Scan 16\"")
 	PORT_CONFSETTING(ext6(2, 0, 3), u8"Multiple Scan 21\"")

@@ -334,8 +334,8 @@ static INPUT_PORTS_START( m14 )
 	// Coinage displays as "yen amount" | "number of tokens" | "number of turns"
 	// cfr. flyer
 	PORT_DIPNAME( 0x04, 0x04, DEF_STR( Coinage ) )
-	PORT_DIPSETTING(    0x04, u8"Coin A 5\u30de\u30a4 Coin B 1\u30de\u30a4" )
-	PORT_DIPSETTING(    0x00, u8"Coin A & B 1\u30de\u30a4" )
+	PORT_DIPSETTING(    0x04, u8"Coin A 5マイ Coin B 1マイ" )
+	PORT_DIPSETTING(    0x00, u8"Coin A & B 1マイ" )
 	PORT_DIPNAME( 0x08, 0x08, DEF_STR( Unknown ) )
 	PORT_DIPSETTING(    0x08, DEF_STR( Off ) )
 	PORT_DIPSETTING(    0x00, DEF_STR( On ) )

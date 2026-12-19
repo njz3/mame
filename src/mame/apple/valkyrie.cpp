@@ -210,8 +210,8 @@ static constexpr u8 ext(u8 bc, u8 ac, u8 ab)
 static INPUT_PORTS_START(monitor_config)
 	PORT_START("monitor")
 	PORT_CONFNAME(0x7f, 6, "Monitor type")
-	PORT_CONFSETTING(0x02, u8"Mac RGB Display (12\" 512\u00d7384)")             // "Rubik" (modified IIgs AppleColor RGB)
-	PORT_CONFSETTING(0x06, u8"Mac Hi-Res Display (12-14\" 640\u00d7480)")       // "High Res" 640x480 @ 67 Hz
+	PORT_CONFSETTING(0x02, u8"Mac RGB Display (12\" 512×384)")             // "Rubik" (modified IIgs AppleColor RGB)
+	PORT_CONFSETTING(0x06, u8"Mac Hi-Res Display (12-14\" 640×480)")       // "High Res" 640x480 @ 67 Hz
 	PORT_CONFSETTING(ext(1, 1, 3), "640x480 VGA")                               // VGA 640x480 @ 60 Hz
 	PORT_CONFSETTING(ext(2, 3, 1), "832x624 16\" RGB")                          // "Goldfish" or "16 inch RGB"
 
