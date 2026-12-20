@@ -228,6 +228,7 @@ RS1/RS2 - 9 Pin Serial Connectors
 #include "speaker.h"
 
 #include "corefloat.h"
+#include "endianness.h"
 
 #include <algorithm>
 #include <array>
@@ -695,6 +696,7 @@ private:
 	void ide_interrupt(int state);
 	void sound_control_w(u8 data);
 
+	void init_sound_boot() ATTR_COLD;
 	void init_taitotz_152();
 
 	optional_device<mn1020819_device> m_soundcpu;
@@ -2727,6 +2729,96 @@ void taitotz_state::taitotz(machine_config &config)
 	m_screen->screen_vblank().set(FUNC(taitotz_state::vblank));
 }
 
+// HACK: replacement for the E68-01 mask ROM, for ROM sets made before it was dumped.
+// Without it the BIOS stops on the sound load. The TMP supplies the destination, byte
+// count, byte sum and payload for each SOS block. Once the SOS takes over it installs a
+// table of interrupt subroutines at ($f002). IAGR contains the group number times two.
+// Each table entry is four bytes.
+constexpr u8 SOUND_BOOT[] =
+{
+	0xf4, 0xe0, 0x2c, 0x00, 0x00,    // jmp $80031
+	0xf6,                            // nop
+	0xf6,                            // nop
+	0xf6,                            // nop
+	// interrupt dispatch
+	0xd3, 0xf0,                      // add -$10, a3
+	0xf5, 0x5c, 0x00,                // movx d0, ($0, a3)
+	0xf5, 0x5d, 0x04,                // movx d1, ($4, a3)
+	0x5c, 0x08,                      // mov a0, ($8, a3)
+	0xf3, 0xe0,                      // mov mdr, d0
+	0x4c, 0x0c,                      // mov d0, ($c, a3)
+	0xcc, 0x0e, 0xfc,                // movbu ($fc0e), d0
+	0x90,                            // add d0, d0
+	0xf7, 0x30, 0x02, 0xf0,          // mov ($f002), a0
+	0xf1, 0x00,                      // mov (d0, a0), a0
+	0xf0, 0x01,                      // jsr (a0)
+	0x6c, 0x0c,                      // mov ($c, a3), d0
+	0xf3, 0xc0,                      // mov d0, mdr
+	0x7c, 0x08,                      // mov ($8, a3), a0
+	0xf5, 0x7d, 0x04,                // movx ($4, a3), d1
+	0xf5, 0x7c, 0x00,                // movx ($0, a3), d0
+	0xd3, 0x10,                      // add $10, a3
+	0xeb,                            // rti
+	// boot
+	0xf4, 0x77, 0x00, 0xfc, 0x00,    // mov $00fc00, a3
+	0xf4, 0x76, 0x00, 0x00, 0x04,    // mov $040000, a2
+	0x80, 0x40,                      // mov $40, d0
+	0xc4, 0xe3, 0xff,                // movb d0, ($ffe3)
+	// Take the mailbox strobes on the falling edge of external interrupt 0.
+	0x80, 0x02,                      // mov $2, d0
+	0xc4, 0x56, 0xfc,                // movb d0, ($fc56)
+	0x80, 0x00,                      // mov $0, d0
+	0xf5, 0x18, 0x13,                // movb d0, ($13, a2)
+	0xf5, 0x18, 0x17,                // movb d0, ($17, a2)
+	// next block
+	0x80, 0x10,                      // mov $10, d0
+	// request
+	0xf5, 0x18, 0x12,                // movb d0, ($12, a2)
+	0x80, 0x00,                      // mov $0, d0
+	0xc4, 0xc3, 0xff,                // movb d0, ($ffc3)
+	0x80, 0x40,                      // mov $40, d0
+	0xc4, 0xc3, 0xff,                // movb d0, ($ffc3)
+	// wait for TMP
+	0xf5, 0x38, 0x13,                // movbu ($13, a2), d0
+	0xd8, 0x00,                      // cmp $0, d0
+	0xe8, 0xf9,                      // beq $8005c
+	0x83,                            // mov d0, d3
+	0xf4, 0xd0, 0x00, 0x01, 0x04,    // mov ($040100), a0
+	0xf4, 0x75, 0x08, 0x01, 0x04,    // mov $040108, a1
+	0xf4, 0xc1, 0x04, 0x01, 0x04,    // mov ($040104), d1
+	0xaa,                            // sub d2, d2
+	// copy
+	0x34,                            // movbu (a1), d0
+	0x10,                            // movb d0, (a0)
+	0x92,                            // add d0, d2
+	0xd1, 0x01,                      // add $1, a1
+	0xd0, 0x01,                      // add $1, a0
+	0xd5, 0xff,                      // add -$1, d1
+	0xe9, 0xf5,                      // bne $80074
+	0xf4, 0xc1, 0x06, 0x01, 0x04,    // mov ($040106), d1
+	0xf3, 0x96,                      // cmp d1, d2
+	0xe9, 0x22,                      // bne $800aa
+	0x80, 0x00,                      // mov $0, d0
+	0xf5, 0x18, 0x13,                // movb d0, ($13, a2)
+	0xdb, 0x1f,                      // cmp $1f, d3
+	0xe9, 0xbc,                      // bne $8004d
+	// Start the 1 kHz service timer (10 MHz / 100 / 100) and enter the downloaded SOS.
+	0x80, 0x63,                      // mov $63, d0
+	0xc4, 0x1a, 0xfe,                // movb d0, ($fe1a)
+	0xc4, 0x11, 0xfe,                // movb d0, ($fe11)
+	0x80, 0x80,                      // mov -$80, d0
+	0xc4, 0x2a, 0xfe,                // movb d0, ($fe2a)
+	0x80, 0xc2,                      // mov -$3e, d0
+	0xc4, 0x21, 0xfe,                // movb d0, ($fe21)
+	0xf4, 0x74, 0x00, 0x00, 0x80,    // mov $800000, a0
+	0xf0, 0x00,                      // jmp (a0)
+	// retry
+	0x80, 0x00,                      // mov $0, d0
+	0xf5, 0x18, 0x13,                // movb d0, ($13, a2)
+	0x80, 0x11,                      // mov $11, d0
+	0xea, 0x9c,                      // bra $8004f
+};
+
 void taitotz_state::sound_control_w(u8 data)
 {
 	m_sound_control = data;
@@ -2791,11 +2883,24 @@ void batlgear_state::batlgear(machine_config &config)
 }
 
 
+void taitotz_state::init_sound_boot()
+{
+	memory_region &region = *memregion("soundcpu");
+	u8 *const boot = region.base();
+	if (std::all_of(boot, boot + region.bytes(), [] (u8 data) { return data == 0; }))
+	{
+		for (size_t i = 0; i < std::size(SOUND_BOOT); ++i)
+			boot[BYTE_XOR_LE(i)] = SOUND_BOOT[i];
+	}
+}
+
 // Init for BIOS v1.52
 void taitotz_state::init_taitotz_152()
 {
 	u32 *rom = (u32*)memregion("user1")->base();
-	if (!m_soundcpu)
+	if (m_soundcpu)
+		init_sound_boot();
+	else
 		rom[(0x2c87c ^ 4) / 4] = 0x38600000; // HACK: skip sound load timeout, for raizpinj's damaged sound program
 
 //  rom[(0x2c620 ^ 4) / 4] = 0x48000014;    // ID check skip (not needed with correct serial number)
@@ -2858,6 +2963,8 @@ void taitotz_state::init_landhigha()
 
 void taitotz_state::init_batlgear()
 {
+	init_sound_boot();
+
 	// unknown, not used by BIOS 1.11a
 	m_hdd_serial_number = nullptr;
 
@@ -2884,6 +2991,8 @@ void taitotz_state::init_batlgr2a()
 
 void taitotz_state::init_pwrshovl()
 {
+	init_sound_boot();
+
 	// unknown, not used by BIOS 1.11a
 	m_hdd_serial_number = nullptr;
 
@@ -2923,16 +3032,16 @@ void taitotz_state::init_styphp()
 	ROM_REGION64_BE( 0x100000, "user1", 0 )    \
 	ROM_LOAD32_WORD_SWAP( "e68-05-1.ic6", 0x000000, 0x080000, CRC(6ad9b006) SHA1(f05a0ae26b6abaeda9c7944aee96c72b08fff7a5) )    \
 	ROM_LOAD32_WORD_SWAP( "e68-04-1.ic5", 0x000002, 0x080000, CRC(c7c2dc6b) SHA1(bf88c818166c285130c5c73d6982f009da26e143) )    \
-	ROM_REGION16_LE( 0x10000, "soundcpu", 0 ) /* internal ROM */    \
-	ROM_LOAD( "e68-01.ic7", 0x000000, 0x010000, CRC(df28478f) SHA1(0d4b467ad135cacb26d145a63ba47712c9814185) )
+	ROM_REGION16_LE( 0x10000, "soundcpu", ROMREGION_ERASE00 ) /* internal ROM */    \
+	ROM_LOAD_OPTIONAL( "e68-01.ic7", 0x000000, 0x010000, CRC(df28478f) SHA1(0d4b467ad135cacb26d145a63ba47712c9814185) )
 
 // Type-Zero System v1.11a (This was obtained from Battle Gear harddisk. An exact copy is also included in pwrshovl harddisk.)
 #define TAITOTZ_BIOS_V111A  \
 	ROM_REGION64_BE( 0x100000, "user1", 0 ) \
 	ROM_LOAD32_WORD_SWAP( "ic6", 0x000000, 0x080000, CRC(29654245) SHA1(aaa34ff363eb96cf4a785fa6f9f7fc650b5ee93d) ) \
 	ROM_LOAD32_WORD_SWAP( "ic5", 0x000002, 0x080000, CRC(8784804a) SHA1(fe9eed5289dcc89f2bc98cb752895b13e44b6097) ) \
-	ROM_REGION16_LE( 0x10000, "soundcpu", 0 ) /* internal ROM */ \
-	ROM_LOAD( "e68-01.ic7", 0x000000, 0x010000, CRC(df28478f) SHA1(0d4b467ad135cacb26d145a63ba47712c9814185) )
+	ROM_REGION16_LE( 0x10000, "soundcpu", ROMREGION_ERASE00 ) /* internal ROM */ \
+	ROM_LOAD_OPTIONAL( "e68-01.ic7", 0x000000, 0x010000, CRC(df28478f) SHA1(0d4b467ad135cacb26d145a63ba47712c9814185) )
 
 
 ROM_START( taitotz )
