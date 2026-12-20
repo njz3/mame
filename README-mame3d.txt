@@ -169,6 +169,24 @@ Display
   a background that does not extend past the 4:3 screen (HNG64 menus) is
   stretched with the rest.
 
+Since mame3d 0.289-2671-g557d69e
+- Merges of upstream MAME up to 2026-12-19 (322 commits). On the hardware of
+  mame3d: Super System 22 spot light (high score entry of Alpine Racer) and
+  title screen of Alpine Racer 2, Namco C140 sound rate, Voodoo Banshee
+  fixes.
+- Gear buttons: upstream renamed the gear inputs of Cruis'n USA, Cruis'n
+  World, Off Road Challenge, Cruis'n Exotica, Daytona USA and Sega Rally.
+  Gears assigned with an older version are ignored for the first four games
+  (they go back to MAME's default buttons), and have to be assigned again in
+  the Input Settings menu. In Daytona USA and Sega Rally, button 1 is now the
+  1st gear instead of neutral: check them too. "Shifter Type" (Machine
+  Configuration menu) chooses between buttons, a sequential shifter and an
+  H-pattern shifter; it is now also there for Rush, Rush 2049, California
+  Speed and CART Fury.
+- Cruis'n Exotica: the manual transmission can be selected (upstream fix).
+- mame -validate no longer reports errors with this MSVC build (texts with
+  special characters were badly encoded).
+
 Since mame3d 0.289-2670-gf5ad13e
 - Road Burners still ran at about 90% on a cabinet in races (the demo's
   light scenes are fast, its race scenes were too slow). In races the game
@@ -390,7 +408,7 @@ Since MAME njz3 FFB edition 0.289-1946-g8e81ca4
 - Capcom link (CPS2): the USART buffer is no longer emptied by the network
   thread.
 
-Based on upstream MAME from 2026-11-23, with:
+Based on upstream MAME from 2026-12-19, with:
 
 - Option -write_directory / -writedir <folder> (or the write_directory key
   in mame.ini): everything MAME writes (mame.ini, ui.ini, plugin.ini, game
