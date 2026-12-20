@@ -733,16 +733,32 @@ class batlgear_state : public taitotz_state
 public:
 	batlgear_state(const machine_config &mconfig, device_type type, const char *tag)
 		: taitotz_state(mconfig, type, tag),
-		m_md8412(*this, "md8412")
+		m_md8412(*this, "md8412"),
+		m_wheel_motor(*this, "wheel_motor")
 	{
 	}
 
 	void batlgear(machine_config &config) ATTR_COLD;
 
+protected:
+	virtual void machine_start() override ATTR_COLD;
+
 private:
 	void batlgear_ppc603e_mem(address_map &map) ATTR_COLD;
 
+	void motor_level_w(u8 data);
+	void motor_direction_w(u8 data);
+
 	required_device<md8412_device> m_md8412;
+
+	// Steering wheel motor, written by the I/O CPU once a frame: the force (0-15) in the upper
+	// nibble of port 9, then the direction in bit 7 of port 7 (set while the wheel is turned to
+	// the right, so the game pushes it back to the left). Found by watching the ports in races;
+	// the motor driver board itself is not dumped. Port 7 is written again later in the frame
+	// for something else, so only the write that follows port 9 is taken as the direction.
+	output_finder<> m_wheel_motor;
+	u8 m_motor_level = 0;
+	bool m_motor_level_written = false;
 };
 
 class taitotz_renderer : public poly_manager<float, taitotz_polydata, 6>
@@ -2880,6 +2896,35 @@ void batlgear_state::batlgear(machine_config &config)
 	// the games wait for the link to come up, alone on the bus or not, before they accept Start
 	MD8412(config, m_md8412, 24.576_MHz_XTAL);
 	m_md8412->int_callback().set_inputline(m_iocpu, TLCS900_INT1);
+
+	m_iocpu->port9_write().set(FUNC(batlgear_state::motor_level_w));
+	m_iocpu->port7_write().set(FUNC(batlgear_state::motor_direction_w));
+}
+
+void batlgear_state::machine_start()
+{
+	taitotz_state::machine_start();
+
+	save_item(NAME(m_motor_level));
+	save_item(NAME(m_motor_level_written));
+}
+
+void batlgear_state::motor_level_w(u8 data)
+{
+	m_motor_level = data >> 4;
+	m_motor_level_written = true;
+}
+
+// wheel_motor output: 0 = no force, 0x08-0x78 = force pushing the wheel to the left (it is turned
+// to the right), 0x88-0xf8 = force pushing it to the right; 8 steps per level of the game
+void batlgear_state::motor_direction_w(u8 data)
+{
+	if (!m_motor_level_written)
+		return;
+	m_motor_level_written = false;
+
+	const u8 force = m_motor_level * 8;
+	m_wheel_motor = !force ? 0 : BIT(data, 7) ? force : 0x100 - force;
 }
 
 
