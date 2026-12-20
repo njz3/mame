@@ -169,6 +169,15 @@ Display
   a background that does not extend past the 4:3 screen (HNG64 menus) is
   stretched with the rest.
 
+Since mame3d 0.289-3016-g612f8dc
+- Battle Gear and Battle Gear 2 start again without the e68-01.ic7 sound
+  ROM. Upstream made this ROM mandatory: without it, 3016 refuses to start
+  both games. It is optional again, with the former replacement code adapted
+  to upstream's new sound CPU interrupts. Both games now take coins, reach a
+  race and play sound; with earlier versions they never got past the
+  attract mode. Speed is the limit: on a recent PC Battle Gear runs at
+  54-70% in races, Battle Gear 2 at about 100%.
+
 Since mame3d 0.289-2671-g557d69e
 - Merges of upstream MAME up to 2026-12-19 (322 commits). On the hardware of
   mame3d: Super System 22 spot light (high score entry of Alpine Racer) and
