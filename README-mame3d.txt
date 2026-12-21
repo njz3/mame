@@ -169,6 +169,20 @@ Display
   a background that does not extend past the 4:3 screen (HNG64 menus) is
   stretched with the rest.
 
+Since mame3d 0.289-3019-g4b3018a
+- Battle Gear and Battle Gear 2: force feedback (output wheel_motor, signed
+  like that of the other games). It needs FFB Arcade Plugin 2.1.0.31 or
+  later.
+- Battle Gear 2 only sends forces with its motorised steering selected,
+  which is not the default: open the test mode (F2), CONFIGURATION, set
+  HANDLE TYPE to AFSS, then EXIT and YES. The gear shift moves in the menus
+  and Start selects. The game then checks its wheel for 36 seconds at each
+  start ("HANDLE SET"); MAME sends no force during this check. ADJUSTMENT
+  in the same menu calibrates the steering and the pedals: do it if the car
+  does not accelerate.
+  Its steering unit is not dumped: the direction and the side forces come
+  from the game, the strength of the centring spring is an estimate.
+
 Since mame3d 0.289-3016-g612f8dc
 - Battle Gear and Battle Gear 2 start again without the e68-01.ic7 sound
   ROM. Upstream made this ROM mandatory: without it, 3016 refuses to start
