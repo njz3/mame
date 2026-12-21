@@ -1678,11 +1678,13 @@ void taitotz_renderer::process_direct_verts(const u32 *header, const u32 *vert_d
 	extra.alpha = header[0] & 0xff;
 	extra.addblend = false;//!BIT(header[2], 2);
 
+	// The viewport of the T&L objects does not apply here: the game clears the whole screen with a
+	// direct polygon while the viewport of a small object is still selected.
 	if (num_verts >= 3)
 	{
 		for (int i = 2; i < num_verts; i++)
 		{
-			render_triangle<3>(m_cliprect, render_delegate(&taitotz_renderer::draw_scanline_noz, this), v[0], v[i-1], v[i]);
+			render_triangle<3>(m_fb->cliprect(), render_delegate(&taitotz_renderer::draw_scanline_noz, this), v[0], v[i-1], v[i]);
 		}
 	}
 }
@@ -1740,9 +1742,9 @@ u32 taitotz_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, co
 {
 	m_renderer->draw(bitmap, cliprect);
 
-	// The 2D layer has 400 rows. Row 0 lies on row 56 of the 3D framebuffer, and Battle Gear only
-	// displays from row 64.
-	const int first_row = std::max(framebuffer_y_origin() - 56, 0);
+	// Register 5 is the address of the first displayed row of the 2D layer, in rows of 512 pixels.
+	// Both Battle Gear games skip 7 rows.
+	const int first_row = std::min<int>(m_video_unk_reg[5] & 0x1ff, 512 - 384);
 	u16 const *screen_src = (u16*)&m_screen_ram[m_scr_base] + first_row * 512;
 
 	for (int j = 0; j < 384; j++)
@@ -2804,6 +2806,7 @@ INPUT_PORTS_END
 void taitotz_state::machine_reset()
 {
 	m_video_unk_reg[4] = 0;
+	m_video_unk_reg[5] = 0;
 	m_light_regs.fill(0);
 	if (m_soundcpu)
 		sound_control_w(0x01);
