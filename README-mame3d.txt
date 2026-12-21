@@ -184,6 +184,9 @@ Since mame3d 0.289-3019-g4b3018a
   from the game, the strength of the centring spring is an estimate.
 - Battle Gear 2: scenery no longer missing in some races (files read from
   the disk were cut short).
+- Battle Gear and Battle Gear 2: the whole picture is shown. The view was
+  zoomed in and cut at the bottom; the dashboard of Battle Gear 2 is now
+  complete.
 - Battle Gear: natural colours, a working mirror (it was drawn over the
   whole picture) and needles in the gauges. The road may still be too
   light.
