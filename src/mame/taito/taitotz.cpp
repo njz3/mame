@@ -550,14 +550,14 @@ RS1/RS2 - 9 Pin Serial Connectors
     3D registers
     ------------
 
-    0x00000100:     xxxxxxxx xxxxxxxx -------- --------     Viewport Y?
-                    -------- -------- xxxxxxxx xxxxxxxx     Viewport X?
+    0x00000100:     -------- xxxxxxxx -------- --------     32 / tan(horizontal field of view / 2)
+                    -------- -------- -------- xxxxxxxx     32 / tan(vertical field of view / 2)
 
-    0x00000101:     xxxxxxxx xxxxxxxx -------- --------     Viewport center X? (usually 255 or 240)
-                    -------- -------- xxxxxxxx xxxxxxxx     Viewport center Y? (usually 200 or 191)
+    0x00000101:     -------x xxxxxxxx -------- --------     Half of the view width (usually 255 or 240)
+                    -------- -------- -------x xxxxxxxx     Half of the view height (usually 200 or 192)
 
-    0x00000102:     xxxxxxxx xxxxxxxx -------- --------     ? (usually 0x100)
-                    -------- -------- xxxxxxxx xxxxxxxx     ? (usually 0x100 or 0xc0)
+    0x00000102:     -------x xxxxxxxx -------- --------     View centre X in the framebuffer (usually 0x100)
+                    -------- -------- -------x xxxxxxxx     View centre Y in the framebuffer (usually 0x100)
 
     0x00000103:
 
@@ -808,14 +808,14 @@ public:
 
 		m_cliprect = m_state.m_screen->visible_area();
 
-		setup_viewport(256, 192, 256, 192);
+		setup_viewport(256, 192, 256, 192, 512.0f, 512.0f);
 	}
 
 	void render_displaylist(const rectangle &cliprect);
 	void draw_object(u32 address, float scale, u8 alpha);
 	float line_plane_intersection(const vertex_t *v1, const vertex_t *v2, PLANE cp);
 	int clip_polygon(const vertex_t *v, int num_vertices, PLANE cp, vertex_t *vout);
-	void setup_viewport(int half_width, int half_height, int center_x, int center_y);
+	void setup_viewport(int half_width, int half_height, int center_x, int center_y, float focus_x, float focus_y);
 	void select_viewport();
 	bool offscreen_pixel(int x, int y, u16 &pixel);
 	void draw_scanline_noz(s32 scanline, const extent_t &extent, const taitotz_polydata &extradata, int threadid);
@@ -867,8 +867,8 @@ private:
 
 	float m_vp_center_x = 0;
 	float m_vp_center_y = 0;
-	float m_vp_focus = 0;
-	float m_vp_mul = 0;
+	float m_vp_focus_x = 0;
+	float m_vp_focus_y = 0;
 	bool m_offscreen_pending = false;
 	rectangle m_offscreen{ 0, -1, 0, -1 };
 
@@ -1343,16 +1343,16 @@ int taitotz_renderer::clip_polygon(const vertex_t *v, int num_vertices, PLANE cp
 	return clip_verts;
 }
 
-void taitotz_renderer::setup_viewport(int half_width, int half_height, int center_x, int center_y)
+void taitotz_renderer::setup_viewport(int half_width, int half_height, int center_x, int center_y, float focus_x, float focus_y)
 {
 	m_vp_center_x = center_x;
 	m_vp_center_y = center_y;
-	m_vp_focus = 512;
-	m_vp_mul = 512.0f / m_vp_focus;
+	m_vp_focus_x = focus_x;
+	m_vp_focus_y = focus_y;
 
 	// set up clip planes
-	float angleh =  atan2(half_width, m_vp_focus) - 0.0001;
-	float anglev =  atan2(half_height, m_vp_focus) - 0.0001;
+	float angleh =  atan2(half_width, m_vp_focus_x) - 0.0001;
+	float anglev =  atan2(half_height, m_vp_focus_y) - 0.0001;
 	float sh = sin(angleh);
 	float sv = sin(anglev);
 	float ch = cos(angleh);
@@ -1391,7 +1391,10 @@ void taitotz_renderer::setup_viewport(int half_width, int half_height, int cente
 
 void taitotz_renderer::select_viewport()
 {
-	// Register 0x101 is half the size of the view, 0x102 its centre in the framebuffer.
+	// Register 0x100 is the field of view, 0x101 half the size of the view and 0x102 its centre in
+	// the framebuffer.
+	const int fov_x = BIT(m_state.viewport_reg(0), 16, 8);
+	const int fov_y = BIT(m_state.viewport_reg(0), 0, 8);
 	const int half_width = m_state.viewport_reg(1) >> 16;
 	const int half_height = m_state.viewport_reg(1) & 0xffff;
 	const int center_x = m_state.viewport_reg(2) >> 16;
@@ -1399,12 +1402,12 @@ void taitotz_renderer::select_viewport()
 
 	rectangle view(center_x - half_width, center_x + half_width - 1, center_y - half_height, center_y + half_height - 1);
 	view &= m_fb->cliprect();
-	if (half_width == 0 || half_height == 0 || view.empty())
+	if (fov_x == 0 || fov_y == 0 || half_width == 0 || half_height == 0 || view.empty())
 		return;
 
 	wait();
 	m_cliprect = view;
-	setup_viewport(half_width, half_height, center_x, center_y);
+	setup_viewport(half_width, half_height, center_x, center_y, half_width * fov_x / 32.0f, half_height * fov_y / 32.0f);
 	if (view.top() > m_state.m_screen->visible_area().bottom())
 	{
 		m_fb->fill(rgb_t::black(), view);
@@ -1543,8 +1546,8 @@ void taitotz_renderer::render_tnl_object(u32 address, float scale, u8 alpha)
 		for (int i=0; i < num_verts; i++)
 		{
 			float ooz = 1.0f / v[i].p[POLY_Z];
-			v[i].x = (((v[i].x * ooz) * m_vp_focus) * m_vp_mul) + m_vp_center_x;
-			v[i].y = (((v[i].y * ooz) * m_vp_focus) * m_vp_mul) + m_vp_center_y;
+			v[i].x = ((v[i].x * ooz) * m_vp_focus_x) + m_vp_center_x;
+			v[i].y = ((v[i].y * ooz) * m_vp_focus_y) + m_vp_center_y;
 			v[i].p[POLY_Z] = ooz;
 			v[i].p[POLY_U] *= ooz;
 			v[i].p[POLY_V] *= ooz;
@@ -1607,6 +1610,13 @@ void taitotz_renderer::push_tnl_fifo(u32 data)
 		m_matrix[1][2] = u2f(m_tnl_fifo[13]);
 		m_matrix[2][2] = u2f(m_tnl_fifo[14]);
 		m_matrix[3][2] = u2f(m_tnl_fifo[15]);
+
+		// The game sends half of any translation below 2.0, as it does for the scale.
+		for (float &translation : m_matrix[3])
+		{
+			if (std::fabs(translation) < 1.0f)
+				translation *= 2.0f;
+		}
 
 		float scale = u2f(m_tnl_fifo[1]);
 		if (scale < 1.0f)
@@ -1730,7 +1740,10 @@ u32 taitotz_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, co
 {
 	m_renderer->draw(bitmap, cliprect);
 
-	u16 const *screen_src = (u16*)&m_screen_ram[m_scr_base];
+	// The 2D layer has 400 rows. Row 0 lies on row 56 of the 3D framebuffer, and Battle Gear only
+	// displays from row 64.
+	const int first_row = std::max(framebuffer_y_origin() - 56, 0);
+	u16 const *screen_src = (u16*)&m_screen_ram[m_scr_base] + first_row * 512;
 
 	for (int j = 0; j < 384; j++)
 	{
@@ -1865,9 +1878,8 @@ u32 taitotz_state::video_reg_r(u32 reg)
 		return data;
 	}
 	case 0xb:
-		if (offscreen_view_r(data))
-			return data;
-		return video_mem_r(reg & 0xfffffff);
+		// The address advances as it does for writes: the games read several words in a row
+		return video_fifo_mem_r();
 
 	default:
 		LOGMASKED(LOG_VIDEO_REG_UNK_RD, "%s: video_reg_r: unknown reg %08x: %08x\n", machine().describe_context(), reg, data);
@@ -1903,7 +1915,6 @@ void taitotz_state::video_reg_w(u32 reg, u32 data)
 	switch ((reg >> 28) & 0xf)
 	{
 	case 0x0:
-		// 0x100 is not understood yet, it differs between the main view and the mirror
 		if (reg >= 0x100 && reg <= 0x102)
 		{
 			m_viewport_regs[reg - 0x100] = data;
