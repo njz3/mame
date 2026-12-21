@@ -734,6 +734,7 @@ public:
 	batlgear_state(const machine_config &mconfig, device_type type, const char *tag)
 		: taitotz_state(mconfig, type, tag),
 		m_md8412(*this, "md8412"),
+		m_steering(*this, "ANALOG1"),
 		m_wheel_motor(*this, "wheel_motor")
 	{
 	}
@@ -748,8 +749,10 @@ private:
 
 	void motor_level_w(u8 data);
 	void motor_direction_w(u8 data);
+	void afss_w(u8 data);
 
 	required_device<md8412_device> m_md8412;
+	required_ioport m_steering;
 
 	// Steering wheel motor, written by the I/O CPU once a frame: the force (0-15) in the upper
 	// nibble of port 9, then the direction in bit 7 of port 7 (set while the wheel is turned to
@@ -759,6 +762,21 @@ private:
 	output_finder<> m_wheel_motor;
 	u8 m_motor_level = 0;
 	bool m_motor_level_written = false;
+
+	// Battle Gear 2 leaves port 9 at 0. With HANDLE TYPE set to AFSS in its test mode it drives
+	// a steering unit on serial channel 1 instead, with register/value pairs sent every frame.
+	// Found by watching the bytes in races; the unit itself is not dumped:
+	//   03: strength of the centring spring, rises with the speed of the car (0 when it stands)
+	//   02: goes down while 03 goes up, depends on the ground as well (not used here)
+	//   01: 0x80, moves for a few frames on a knock, taken as the centre of the spring
+	//   05, 06: strength and kind of an effect sent off the road only (not used here)
+	//   0d: side force on the wheels, 0x80 = none, above while the car turns right
+	// 03/02/01 and 05/06 take turns, 0d ends every frame.
+	u8 m_afss_reg[16]{ 0x00, 0x80 };
+	u8 m_afss_select = 0;
+	bool m_afss_value_next = false;
+	bool m_afss_active = false;
+	attotime m_afss_last_byte;
 };
 
 class taitotz_renderer : public poly_manager<float, taitotz_polydata, 6>
@@ -2899,6 +2917,7 @@ void batlgear_state::batlgear(machine_config &config)
 
 	m_iocpu->port9_write().set(FUNC(batlgear_state::motor_level_w));
 	m_iocpu->port7_write().set(FUNC(batlgear_state::motor_direction_w));
+	m_iocpu->serial_tx<1>().set(FUNC(batlgear_state::afss_w));
 }
 
 void batlgear_state::machine_start()
@@ -2907,6 +2926,11 @@ void batlgear_state::machine_start()
 
 	save_item(NAME(m_motor_level));
 	save_item(NAME(m_motor_level_written));
+	save_item(NAME(m_afss_reg));
+	save_item(NAME(m_afss_select));
+	save_item(NAME(m_afss_value_next));
+	save_item(NAME(m_afss_active));
+	save_item(NAME(m_afss_last_byte));
 }
 
 void batlgear_state::motor_level_w(u8 data)
@@ -2916,15 +2940,52 @@ void batlgear_state::motor_level_w(u8 data)
 }
 
 // wheel_motor output: 0 = no force, 0x08-0x78 = force pushing the wheel to the left (it is turned
-// to the right), 0x88-0xf8 = force pushing it to the right; 8 steps per level of the game
+// to the right), 0x88-0xf8 = force pushing it to the right; 8 steps per level of the game. The
+// AFSS unit of Battle Gear 2 uses the same signs in steps of 1 (0x01-0x7f and 0x81-0xff).
 void batlgear_state::motor_direction_w(u8 data)
 {
 	if (!m_motor_level_written)
 		return;
 	m_motor_level_written = false;
 
+	if (m_afss_active)
+		return;
+
 	const u8 force = m_motor_level * 8;
 	m_wheel_motor = !force ? 0 : BIT(data, 7) ? force : 0x100 - force;
+}
+
+void batlgear_state::afss_w(u8 data)
+{
+	// the bytes of a frame come together: a pause means that the next byte is a register number
+	const attotime now = machine().time();
+	if (now - m_afss_last_byte > attotime::from_msec(5))
+		m_afss_value_next = false;
+	m_afss_last_byte = now;
+
+	if (!m_afss_value_next)
+	{
+		m_afss_select = data;
+		m_afss_value_next = true;
+		return;
+	}
+	m_afss_value_next = false;
+
+	if (m_afss_select >= std::size(m_afss_reg))
+		return;
+	m_afss_reg[m_afss_select] = data;
+
+	if (m_afss_select != 0x0d)
+		return;
+	m_afss_active = true;
+
+	// The unit works out the spring by itself from the position of the wheel. Its real scale is
+	// not known: here the spring reaches its strength with the wheel fully turned.
+	const int position = int(m_steering->read()) - 0x200;
+	const int centre = (int(m_afss_reg[0x01]) - 0x80) * 4;
+	const int spring = int(m_afss_reg[0x03]) * (position - centre) / 0x200;
+	const int force = std::clamp(spring + int(m_afss_reg[0x0d]) - 0x80, -0x7f, 0x7f);
+	m_wheel_motor = force & 0xff;
 }
 
 

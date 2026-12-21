@@ -55,6 +55,7 @@ public:
 	auto porte_read()  { return m_port_read[PORT_E].bind(); }
 	auto porte_write() { return m_port_write[PORT_E].bind(); }
 	template <size_t Bit> auto an_read() { return m_an_read[Bit].bind(); }
+	template <size_t Channel> auto serial_tx() { return m_serial_tx[Channel].bind(); } // whole bytes, as they are written
 
 protected:
 	virtual void device_config_complete() override ATTR_COLD;
@@ -170,6 +171,7 @@ private:
 	// I/O Ports
 	devcb_read8::array<NUM_PORTS> m_port_read;
 	devcb_write8::array<NUM_PORTS> m_port_write;
+	devcb_write8::array<2> m_serial_tx;
 	uint8_t   m_port_latch[NUM_PORTS];
 	uint8_t   m_port_control[NUM_PORTS];
 	uint8_t   m_port_function[NUM_PORTS];

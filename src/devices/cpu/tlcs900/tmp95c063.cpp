@@ -18,6 +18,7 @@ tmp95c063_device::tmp95c063_device(const machine_config &mconfig, const char *ta
 	m_an_read(*this, 0),
 	m_port_read(*this, 0),
 	m_port_write(*this),
+	m_serial_tx(*this),
 	m_port_latch{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 	m_port_control{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 	m_port_function{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
@@ -1055,6 +1056,8 @@ uint8_t tmp95c063_device::sc0buf_r()
 
 void tmp95c063_device::sc0buf_w(uint8_t data)
 {
+	m_serial_tx[0](data);
+
 	// Fake finish sending data
 	m_int_reg[INTES0] |= 0x80;
 	m_check_irqs = 1;
@@ -1100,6 +1103,8 @@ uint8_t tmp95c063_device::sc1buf_r()
 
 void tmp95c063_device::sc1buf_w(uint8_t data)
 {
+	m_serial_tx[1](data);
+
 	// Fake finish sending data
 	m_int_reg[INTES1] |= 0x80;
 	m_check_irqs = 1;
