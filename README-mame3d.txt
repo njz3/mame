@@ -182,6 +182,13 @@ Since mame3d 0.289-3019-g4b3018a
   does not accelerate.
   Its steering unit is not dumped: the direction and the side forces come
   from the game, the strength of the centring spring is an estimate.
+- Battle Gear 2: scenery no longer missing in some races (files read from
+  the disk were cut short).
+- Battle Gear: natural colours, a working mirror (it was drawn over the
+  whole picture) and needles in the gauges. The road may still be too
+  light.
+- FFBPlugin folder: FFB Arcade Plugin 2.1.0.31 (commit 492f4f2): force
+  feedback for Battle Gear and Battle Gear 2.
 
 Since mame3d 0.289-3016-g612f8dc
 - Battle Gear and Battle Gear 2 start again without the e68-01.ic7 sound
@@ -487,9 +494,9 @@ Known issues
   FFBPlugin folder, which holds a fixed version.
 
 FFBPlugin folder (FFB Arcade Plugin, njz3 fork)
-Same content as FFBArcadePlugin-2.1.0.30-gd2cb6af-njz3-windows-x64.7z
-(github.com/njz3/FFBArcadePlugin, branch dev/mame-racer, commit d2cb6af).
-- dinput8.dll: FFB Arcade Plugin 2.1.0.30 (njz3 fork), Release x64:
+Same content as FFBArcadePlugin-2.1.0.31-g492f4f2-njz3-windows-x64.7z
+(github.com/njz3/FFBArcadePlugin, branch dev/mame-racer, commit 492f4f2).
+- dinput8.dll: FFB Arcade Plugin 2.1.0.31 (njz3 fork), Release x64:
     - Endprodukt's MAME racing games ported onto the refactored plugin;
     - fix of the nameFFB pointer to a freed string (crash when quitting
       MAME, memory leak);
@@ -502,7 +509,7 @@ Same content as FFBArcadePlugin-2.1.0.30-gd2cb6af-njz3-windows-x64.7z
     - finds the wheel or vJoy again when its DeviceGUID was saved with
       another SDL2 version (SDL 2.32.8 puts a CRC in bytes 2-3 of the
       GUID, so older ini files no longer matched);
-    - its version (2.1.0.30-gd2cb6af) is in the file properties and on the
+    - its version (2.1.0.31-g492f4f2) is in the file properties and on the
       first line of FFBlog.txt, with the SDL version.
   Only depends on SDL2.dll and Windows DLLs.
 - FFBPluginGUI.exe + MetroFramework*.dll: the configuration program. It
