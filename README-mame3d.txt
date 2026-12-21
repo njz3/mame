@@ -187,6 +187,9 @@ Since mame3d 0.289-3019-g4b3018a
 - Battle Gear and Battle Gear 2: the whole picture is shown. The view was
   zoomed in and cut at the bottom; the dashboard of Battle Gear 2 is now
   complete.
+- Battle Gear 2: the menus are complete: the odometer no longer covers the
+  car, the data of the cars is shown and the bottom line of text (credits,
+  music) is no longer cut in half.
 - Battle Gear: natural colours, a working mirror (it was drawn over the
   whole picture) and needles in the gauges. The road may still be too
   light.
