@@ -597,6 +597,8 @@ typedef float VECTOR3[3];
 
 struct taitotz_polydata
 {
+	bool mask_low = false;     // transparency mask in the low texture word instead of the high one
+	bool no_z_write = false;   // tested against the depth, but does not hide what follows
 	u32 texture;
 	u32 alpha;
 	u32 flags;
@@ -648,6 +650,7 @@ public:
 	void init_styphp() ATTR_COLD;
 
 	u32 light_reg(u32 index) const { return m_light_regs[index]; }
+	u32 viewport_reg(u32 index) const { return m_viewport_regs[index]; }
 	int framebuffer_y_origin() const { return m_video_unk_reg[4] & 0x1ff; }
 
 	required_device<screen_device> m_screen;
@@ -682,6 +685,8 @@ private:
 	void video_chip_w(offs_t offset, u64 data, u64 mem_mask = ~0);
 	u64 video_fifo_r(offs_t offset, u64 mem_mask = ~0);
 	void video_fifo_w(offs_t offset, u64 data, u64 mem_mask = ~0);
+	bool offscreen_view_r(u32 &data);
+	u32 video_fifo_mem_r();
 	u32 video_mem_r(u32 address);
 	void video_mem_w(u32 address, u32 data);
 	u32 video_reg_r(u32 reg);
@@ -706,6 +711,9 @@ private:
 	required_shared_ptr<u16> m_mbox_ram;
 	required_device<ata_interface_device> m_ata;
 
+	static constexpr int BUFFER_FLIP_TRIGGER = 0x1a08;
+	bool m_buffer_flip_pending = false;
+
 	u8 m_sound_control = 0;
 
 	std::unique_ptr<u32[]> m_screen_ram;
@@ -713,6 +721,7 @@ private:
 	std::unique_ptr<u32[]> m_texture_ram;
 	u32 m_video_unk_reg[0x10]{};
 	std::array<u32, 3> m_light_regs{};
+	std::array<u32, 3> m_viewport_regs{};
 
 	u32 m_video_fifo_ptr = 0;
 	u32 m_video_ram_ptr = 0;
@@ -786,8 +795,9 @@ public:
 		: poly_manager<float, taitotz_polydata, 6>(state.machine()),
 			m_state(state)
 	{
-		m_fb = std::make_unique<bitmap_rgb32>(width, height);
-		m_zbuffer = std::make_unique<bitmap_ind32>(width, height);
+		// The rows below the display hold views the game copies back itself, such as the mirror.
+		m_fb = std::make_unique<bitmap_rgb32>(width, 512);
+		m_zbuffer = std::make_unique<bitmap_ind32>(width, 512);
 		m_texture = texram;
 		m_screen_ram = scrram;
 
@@ -798,14 +808,16 @@ public:
 
 		m_cliprect = m_state.m_screen->visible_area();
 
-		setup_viewport(0, 0, 256, 192, 256, 192);
+		setup_viewport(256, 192, 256, 192);
 	}
 
 	void render_displaylist(const rectangle &cliprect);
 	void draw_object(u32 address, float scale, u8 alpha);
 	float line_plane_intersection(const vertex_t *v1, const vertex_t *v2, PLANE cp);
 	int clip_polygon(const vertex_t *v, int num_vertices, PLANE cp, vertex_t *vout);
-	void setup_viewport(int x, int y, int width, int height, int center_x, int center_y);
+	void setup_viewport(int half_width, int half_height, int center_x, int center_y);
+	void select_viewport();
+	bool offscreen_pixel(int x, int y, u16 &pixel);
 	void draw_scanline_noz(s32 scanline, const extent_t &extent, const taitotz_polydata &extradata, int threadid);
 	void draw_scanline(s32 scanline, const extent_t &extent, const taitotz_polydata &extradata, int threadid);
 
@@ -856,9 +868,9 @@ private:
 	float m_vp_center_x = 0;
 	float m_vp_center_y = 0;
 	float m_vp_focus = 0;
-	float m_vp_x = 0;
-	float m_vp_y = 0;
 	float m_vp_mul = 0;
+	bool m_offscreen_pending = false;
+	rectangle m_offscreen{ 0, -1, 0, -1 };
 
 	u32 m_reg_100 = 0;
 	u32 m_reg_101 = 0;
@@ -1084,7 +1096,7 @@ void taitotz_renderer::draw_scanline(s32 scanline, const extent_t &extent, const
 			const u16 texel1 = texel >> tex1_shift;
 
 			// Test both active masks before writing color or depth.
-			if (!BIT(texel0, 15) && (!BIT(texmode, 1) || !BIT(texel1, 15)))
+			if (extradata.mask_low ? !BIT(texel1, 15) : (!BIT(texel0, 15) && (!BIT(texmode, 1) || !BIT(texel1, 15))))
 			{
 				// extract texel0 RGB
 				s32 r0 = (texel0 & 0x7c00) >> 7;
@@ -1192,9 +1204,9 @@ void taitotz_renderer::draw_scanline(s32 scanline, const extent_t &extent, const
 				{
 					if (extradata.heightmap)
 					{
-						// The high R/G fields are signed surface slopes biased by 16.
-						const float du = (int(BIT(texel0, 10, 5)) - 16) / 16.0f;
-						const float dv = (int(BIT(texel0, 5, 5)) - 16) / 16.0f;
+						// The high R/G fields are signed surface slopes biased by 16, 0 where there is no map.
+						const float du = texel0 ? (int(BIT(texel0, 10, 5)) - 16) / 16.0f : 0.0f;
+						const float dv = texel0 ? (int(BIT(texel0, 5, 5)) - 16) / 16.0f : 0.0f;
 						VECTOR3 normal = { nx, ny, nz };
 						for (int i = 0; i < 3; i++)
 							normal[i] += du * extradata.tangent[i] + dv * extradata.bitangent[i];
@@ -1240,7 +1252,8 @@ void taitotz_renderer::draw_scanline(s32 scanline, const extent_t &extent, const
 					fb[x] = 0xff000000 | (r0 << 16) | (g0 << 8) | b0;
 				}
 
-				zb[x] = ooz;
+				if (!extradata.no_z_write)
+					zb[x] = ooz;
 			}
 		}
 
@@ -1330,18 +1343,16 @@ int taitotz_renderer::clip_polygon(const vertex_t *v, int num_vertices, PLANE cp
 	return clip_verts;
 }
 
-void taitotz_renderer::setup_viewport(int x, int y, int width, int height, int center_x, int center_y)
+void taitotz_renderer::setup_viewport(int half_width, int half_height, int center_x, int center_y)
 {
 	m_vp_center_x = center_x;
 	m_vp_center_y = center_y;
-	m_vp_focus = width * 2;
+	m_vp_focus = 512;
 	m_vp_mul = 512.0f / m_vp_focus;
-	m_vp_x = x;
-	m_vp_y = y;
 
 	// set up clip planes
-	float angleh =  atan2(width, m_vp_focus) - 0.0001;
-	float anglev =  atan2(height, m_vp_focus) - 0.0001;
+	float angleh =  atan2(half_width, m_vp_focus) - 0.0001;
+	float anglev =  atan2(half_height, m_vp_focus) - 0.0001;
 	float sh = sin(angleh);
 	float sv = sin(anglev);
 	float ch = cos(angleh);
@@ -1378,8 +1389,49 @@ void taitotz_renderer::setup_viewport(int x, int y, int width, int height, int c
 	m_clip_plane[4].d = 0.1f;
 }
 
+void taitotz_renderer::select_viewport()
+{
+	// Register 0x101 is half the size of the view, 0x102 its centre in the framebuffer.
+	const int half_width = m_state.viewport_reg(1) >> 16;
+	const int half_height = m_state.viewport_reg(1) & 0xffff;
+	const int center_x = m_state.viewport_reg(2) >> 16;
+	const int center_y = int(m_state.viewport_reg(2) & 0x1ff) - m_state.framebuffer_y_origin();
+
+	rectangle view(center_x - half_width, center_x + half_width - 1, center_y - half_height, center_y + half_height - 1);
+	view &= m_fb->cliprect();
+	if (half_width == 0 || half_height == 0 || view.empty())
+		return;
+
+	wait();
+	m_cliprect = view;
+	setup_viewport(half_width, half_height, center_x, center_y);
+	if (view.top() > m_state.m_screen->visible_area().bottom())
+	{
+		m_fb->fill(rgb_t::black(), view);
+		m_zbuffer->fill(0, view);
+		m_offscreen = view;
+	}
+}
+
+bool taitotz_renderer::offscreen_pixel(int x, int y, u16 &pixel)
+{
+	if (!m_offscreen.contains(x, y))
+		return false;
+
+	if (m_offscreen_pending)
+	{
+		wait();
+		m_offscreen_pending = false;
+	}
+	const rgb_t color = m_fb->pix(y, x);
+	pixel = 0x8000 | color.as_rgb15();
+	return true;
+}
+
 void taitotz_renderer::render_tnl_object(u32 address, float scale, u8 alpha)
 {
+	m_offscreen_pending = true;
+
 	//m_state.machine().logerror("Rendering TNL object from %08x\n", address << 2);
 	u32 *src = &m_screen_ram[address];
 	vertex_t v[10];
@@ -1419,7 +1471,11 @@ void taitotz_renderer::render_tnl_object(u32 address, float scale, u8 alpha)
 
 		const u32 tangent = src[index+2] & 0xffffff;
 		const u32 bitangent = src[index+3] & 0xffffff;
-		extra.heightmap = tex_switch == 3 && BIT(src[index+1], 25, 3) == 3 && tangent && bitangent;
+		const u32 texture_use = BIT(src[index+1], 26, 2);
+		// Battle Gear 2 marks its height maps with bits 25-26. Battle Gear has them on nearly
+		// every polygon, without a mark or with bit 26 when the blue field holds the gloss.
+		extra.heightmap = tex_switch == 3 && tangent && bitangent &&
+				(BIT(src[index+1], 25, 3) == 3 || texture_use == 0 || (texture_use == 1 && BIT(src[index+2], 26, 2) == 3));
 		if (extra.heightmap)
 		{
 			// Transform the two signed 1.7 basis vectors into the same space as the vertex normals.
@@ -1435,6 +1491,8 @@ void taitotz_renderer::render_tnl_object(u32 address, float scale, u8 alpha)
 			transform(bitangent, extra.bitangent);
 		}
 		bool addblend = false;//!BIT(src[index+2], 26);
+		extra.mask_low = BIT(src[index+1], 30, 2) == 1; // needles of the Battle Gear gauges
+		extra.no_z_write = BIT(src[index+3], 24);
 
 		index += 4;
 
@@ -1524,7 +1582,7 @@ void taitotz_renderer::draw(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 	copybitmap(bitmap, *m_fb, 0, 0, 0, 0, cliprect);
 
 	float zvalue = 0.0f;
-	m_zbuffer->fill(*(int*)&zvalue, cliprect);
+	m_zbuffer->fill(*(int*)&zvalue);
 }
 
 void taitotz_renderer::push_tnl_fifo(u32 data)
@@ -1567,6 +1625,7 @@ void taitotz_renderer::process_direct_verts(const u32 *header, const u32 *vert_d
 	if (num_verts == 0)
 		return;
 
+	m_offscreen_pending = true;
 	vertex_t v[8];
 	taitotz_polydata &extra = object_data().next();
 
@@ -1806,6 +1865,8 @@ u32 taitotz_state::video_reg_r(u32 reg)
 		return data;
 	}
 	case 0xb:
+		if (offscreen_view_r(data))
+			return data;
 		return video_mem_r(reg & 0xfffffff);
 
 	default:
@@ -1841,6 +1902,20 @@ void taitotz_state::video_reg_w(u32 reg, u32 data)
 {
 	switch ((reg >> 28) & 0xf)
 	{
+	case 0x0:
+		// 0x100 is not understood yet, it differs between the main view and the mirror
+		if (reg >= 0x100 && reg <= 0x102)
+		{
+			m_viewport_regs[reg - 0x100] = data;
+			if (reg == 0x102)
+				m_renderer->select_viewport();
+		}
+		else
+		{
+			LOGMASKED(LOG_VIDEO_REG_UNK_WR, "%s: video_reg_w: unknown reg %08x = %08x\n", machine().describe_context(), reg, data);
+		}
+		break;
+
 	case 0x1:       // Register write?
 		if (reg >= 0x10000100 && reg <= 0x10000102)
 		{
@@ -1982,19 +2057,39 @@ void taitotz_state::video_chip_w(offs_t offset, u64 data, u64 mem_mask)
 	}
 }
 
+bool taitotz_state::offscreen_view_r(u32 &data)
+{
+	// The framebuffers at 0x1800000 are 512 x 512 with one address and one 32-bit access per
+	// pixel. The game reads the mirror back from there, the last 8 pixels of a row through port 0
+	// and the others through the FIFO, to copy it reversed into the 2D layer.
+	if (m_video_ram_ptr < 0x1800000 || m_video_ram_ptr >= 0x1880000)
+		return false;
+
+	const u32 offset = m_video_ram_ptr - 0x1800000;
+	u16 pixel;
+	if (!m_renderer->offscreen_pixel(offset & 0x1ff, int((offset >> 9) & 0x1ff) - framebuffer_y_origin(), pixel))
+		return false;
+
+	m_video_ram_ptr++;
+	data = (u32(pixel) << 16) | pixel;
+	return true;
+}
+
+u32 taitotz_state::video_fifo_mem_r()
+{
+	u32 data;
+	if (offscreen_view_r(data))
+		return data;
+	return video_mem_r(m_video_ram_ptr++);
+}
+
 u64 taitotz_state::video_fifo_r(offs_t offset, u64 mem_mask)
 {
 	u64 r = 0;
 	if (ACCESSING_BITS_32_63)
-	{
-		r |= (u64)video_mem_r(m_video_ram_ptr) << 32;
-		m_video_ram_ptr++;
-	}
+		r |= (u64)video_fifo_mem_r() << 32;
 	if (ACCESSING_BITS_0_31)
-	{
-		r |= (u64)video_mem_r(m_video_ram_ptr);
-		m_video_ram_ptr++;
-	}
+		r |= (u64)video_fifo_mem_r();
 
 	return r;
 }
@@ -2128,7 +2223,22 @@ void taitotz_state::ppc_common_w(offs_t offset, u16 data, u16 mem_mask)
 	}
 	else
 	{
+		const u16 reply = m_dpram->peek(offset);
 		m_dpram->left_w(offset, data, mem_mask);
+
+		// The PPC clears this word when it has taken a reply. After a sector (replies 1011 and
+		// 1012) the I/O CPU waits for that, then flips the sector buffer in 0x1a08. The PPC sets
+		// 0x1a08 itself for its next request. The accesses to the shared RAM cost it no time here,
+		// so after a slow read it can get there first: the flip then hits the new request, the
+		// sector lands in the wrong buffer and the PPC reads the old one again. That truncates
+		// files: missing scenery in batlgr2, and a hang in batlgear when the timing differs a little.
+		// Hold the PPC until the flip is done.
+		if (offset == 0xffe && (reply == 0x1011 || reply == 0x1012) && m_dpram->peek(offset) == 0)
+		{
+			m_buffer_flip_pending = true;
+			machine().scheduler().trigger(BUFFER_FLIP_TRIGGER, attotime::from_usec(100)); // in case it never comes
+			m_maincpu->spin_until_trigger(BUFFER_FLIP_TRIGGER);
+		}
 	}
 
 	if (ENABLE_DEBUG_PRINTS)
@@ -2190,6 +2300,11 @@ void batlgear_state::batlgear_ppc603e_mem(address_map &map)
 void taitotz_state::tlcs_common_w(offs_t offset, u16 data, u16 mem_mask)
 {
 	m_dpram->right_w(offset, data, mem_mask);
+	if (offset == 0xd04 && m_buffer_flip_pending)
+	{
+		m_buffer_flip_pending = false;
+		machine().scheduler().trigger(BUFFER_FLIP_TRIGGER);
+	}
 	if (offset == 0xffe)
 	{
 		const u16 ppc_cmd = m_dpram->peek(offset);
@@ -2699,6 +2814,8 @@ void taitotz_state::machine_start()
 	save_item(NAME(m_video_unk_reg));
 	save_item(NAME(m_sound_control));
 	save_item(NAME(m_light_regs));
+	save_item(NAME(m_viewport_regs));
+	save_item(NAME(m_buffer_flip_pending));
 
 	// set conservative DRC options
 	m_maincpu->ppcdrc_set_options(PPCDRC_COMPATIBLE_OPTIONS);
