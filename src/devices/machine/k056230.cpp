@@ -26,7 +26,11 @@ TODO:
 
 #include "asio.h"
 
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
+#include <mutex>
 
 #define LOG_REG_READS   (1U << 1)
 #define LOG_REG_WRITES  (1U << 2)
@@ -37,6 +41,13 @@ TODO:
 
 #define VERBOSE (0)
 #include "logmacro.h"
+
+namespace {
+
+// diagnostic trace (MAME_K056230_TRACE): at most this many mode/control lines per emulated second
+constexpr unsigned TRACE_CHANGES = 10;
+
+} // anonymous namespace
 
 class k056230_device::context
 {
@@ -53,7 +64,67 @@ public:
 		m_sending(false),
 		m_rx_discard(UINT_MAX)
 	{
+		// diagnostic trace of the link, written to the file named by this environment variable
+		char const *const trace_file = std::getenv("MAME_K056230_TRACE");
+		if (trace_file && *trace_file)
+			m_trace = std::fopen(trace_file, "a");
+		m_trace_start = std::chrono::steady_clock::now();
 	}
+
+	~context()
+	{
+		if (m_trace)
+			std::fclose(m_trace);
+	}
+
+	bool tracing() const { return m_trace != nullptr; }
+
+	double wall_time() const
+	{
+		return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_trace_start).count();
+	}
+
+	// one line: wall clock seconds since start, then the text
+	template <typename Format, typename... Params>
+	void trace(Format &&fmt, Params &&... args)
+	{
+		if (!m_trace)
+			return;
+		// util::string_format is not affected by the C locale, unlike fprintf
+		std::string const text = util::string_format("%10.3f ", wall_time()) + util::string_format(std::forward<Format>(fmt), std::forward<Params>(args)...);
+		std::lock_guard<std::mutex> lock(m_trace_mutex);
+		std::fputs(text.c_str(), m_trace);
+		std::fflush(m_trace);
+	}
+
+	// emulation side figures of the trace, used by the emulation thread only
+	struct trace_stats
+	{
+		double period_emu = -1.0;   // start of the current one-second summary, emulated and wall clock
+		double period_wall = 0.0;
+		unsigned ticks = 0;         // ticks of the link timer
+		unsigned ticks_linked = 0;  // ... with both connections up and the link enabled
+		unsigned starts = 0;        // START written by the master
+		unsigned irqs = 0;
+		unsigned frames_tx = 0;     // own frames sent
+		unsigned frames_rx[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }; // frames of other nodes received, by id
+		unsigned frames_own = 0;    // own frames back from the ring
+		unsigned frames_bad = 0;    // id above 7
+		unsigned rx_max = 0;        // bytes waiting in the fifos
+		unsigned tx_max = 0;
+		double gap_max = 0.0;       // longest time without a frame of another node, emulated seconds
+		double rtt_max = 0.0;       // longest time for an own frame to come back, emulated seconds
+		double last_other = -1.0;   // emulated time of the last frame of another node
+		double last_send[8] = { -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0 };
+		bool gap_reported = false;
+		int connected = -1;
+		unsigned mode = ~0U;
+		unsigned ctrl = ~0U;        // without START and the interrupt enable
+		unsigned changes = 0;       // mode and control changes; only the first ones of a second make a line
+	} stats;
+
+	unsigned rx_used() { return m_fifo_rx.used(); }
+	unsigned tx_used() { return m_fifo_tx.used(); }
 
 	void start()
 	{
@@ -110,6 +181,10 @@ public:
 					m_timeout_tx.cancel();
 					m_state_rx.store(0);
 					m_state_tx.store(0);
+					if (m_localaddr && m_remoteaddr)
+						trace("net: reset, listen on %s, connect to %s\n", *m_localaddr, *m_remoteaddr);
+					else
+						trace("net: reset, address not resolved (local %s:%s, remote %s:%s)\n", localhost, localport, remotehost, remoteport);
 					// what was queued for or received from the old connections is stale
 					m_fifo_tx.consume(m_fifo_tx.used());
 					m_rx_discard.store(m_fifo_rx.write_position(), std::memory_order_release);
@@ -175,6 +250,7 @@ public:
 		if (data_size > m_fifo_tx.free())
 		{
 			LOG("TX buffer overflow\n");
+			trace("net: TX buffer overflow, frame dropped\n");
 			return UINT_MAX;
 		}
 
@@ -348,6 +424,7 @@ private:
 									if (err == asio::error::operation_aborted)
 										return; // closed on purpose (reset, stop): whoever closed it listens again
 									LOG("RX error accepting - %d %s\n", err.value(), err.message());
+									trace("net: RX accept error %d %s\n", err.value(), err.message());
 									std::error_code e;
 									m_acceptor.close(e);
 									m_state_rx.store(0);
@@ -356,6 +433,7 @@ private:
 								else
 								{
 									LOG("RX connection from %s\n", sock.remote_endpoint());
+									trace("net: RX connection from %s\n", sock.remote_endpoint());
 									std::error_code e;
 									m_acceptor.close(e);
 									m_sock_rx = std::move(sock);
@@ -371,6 +449,7 @@ private:
 		if (err)
 		{
 			LOG("RX failed - %d %s\n", err.value(), err.message());
+			trace("net: RX listen failed %d %s\n", err.value(), err.message());
 		}
 	}
 
@@ -395,6 +474,7 @@ private:
 						if (!err && m_state_tx.load() == 1)
 						{
 							osd_printf_verbose("k056230: TX connect timed out\n");
+							trace("net: TX connect timed out\n");
 							std::error_code e;
 							m_sock_tx.close(e);
 							m_state_tx.store(0);
@@ -411,6 +491,10 @@ private:
 						if (err)
 						{
 							osd_printf_verbose("k056230: TX connect error - %d %s\n", err.value(), err.message());
+							// a peer that is not up yet refuses at once: report each kind of error once
+							if (!m_connect_failures++ || (err.value() != m_connect_error))
+								trace("net: TX connect error %d %s\n", err.value(), err.message());
+							m_connect_error = err.value();
 							std::error_code e;
 							m_sock_tx.close(e);
 							m_state_tx.store(0);
@@ -419,6 +503,9 @@ private:
 						else
 						{
 							LOG("TX connection established\n");
+							trace("net: TX connected after %u failed attempts\n", m_connect_failures);
+							m_connect_failures = 0;
+							m_connect_error = 0;
 							m_state_tx.store(2);
 							if (m_fifo_tx.used() && !m_sending.exchange(true))
 								start_send_tx();
@@ -460,6 +547,7 @@ private:
 						if (err == asio::error::operation_aborted)
 							return; // closed on purpose (time-out, reset, stop): whoever closed it connects again
 						LOG("TX connection error: %s\n", err.message().c_str());
+						trace("net: TX send error %d %s\n", err.value(), err.message());
 						std::error_code e;
 						m_sock_tx.close(e);
 						m_state_tx.store(0);
@@ -489,6 +577,7 @@ private:
 							LOG("RX connection error: %s\n", err.message());
 						else
 							LOG("RX connection lost\n");
+						trace("net: RX connection lost (%d %s)\n", err.value(), err ? err.message() : std::string("closed by peer"));
 						std::error_code e;
 						m_sock_rx.close(e);
 						m_state_rx.store(0);
@@ -500,6 +589,7 @@ private:
 						if (UINT_MAX == m_fifo_rx.write(&m_buffer_rx[0], length))
 						{
 							LOG("RX buffer overflow\n");
+							trace("net: RX buffer overflow, connection closed\n");
 							std::error_code e;
 							m_sock_rx.close(e);
 							m_state_rx.store(0);
@@ -529,6 +619,11 @@ private:
 	k056230_device &m_device;
 	std::thread m_thread;
 	asio::io_context m_ioctx;
+	std::FILE *m_trace = nullptr;
+	unsigned m_connect_failures = 0;
+	int m_connect_error = 0;
+	std::mutex m_trace_mutex;
+	std::chrono::steady_clock::time_point m_trace_start;
 	asio::executor_work_guard<asio::io_context::executor_type> m_work_guard{m_ioctx.get_executor()};
 	std::optional<asio::ip::tcp::endpoint> m_localaddr;
 	std::optional<asio::ip::tcp::endpoint> m_remoteaddr;
@@ -603,6 +698,18 @@ void k056230_device::device_reset()
 	m_txmode = 0;
 
 	m_tick_timer->adjust(attotime::from_hz(800), 0, attotime::from_hz(800));
+
+	if (m_context->tracing())
+	{
+		m_context->trace("emu %.3f: %s reset, system %s\n", machine().time().as_double(), tag(), machine().system().name);
+		auto &st = m_context->stats;
+		st.period_emu = -1.0;
+		st.last_other = -1.0;
+		std::fill(std::begin(st.last_send), std::end(st.last_send), -1.0);
+		st.gap_reported = false;
+		st.connected = -1;
+		st.mode = st.ctrl = ~0U;
+	}
 }
 
 
@@ -717,6 +824,13 @@ void k056230_device::set_irq(int state)
 
 void k056230_device::set_mode(u8 data)
 {
+	if (m_context->tracing() && (m_context->stats.mode != data))
+	{
+		if (++m_context->stats.changes <= TRACE_CHANGES)
+			m_context->trace("emu %.3f: mode %02x (id %u, idm %u, master %d)\n", machine().time().as_double(), data, data & 0x07, (data & 0x18) >> 3, BIT(data, 5));
+		m_context->stats.mode = data;
+	}
+
 	m_linkid = data & 0x07;
 	m_linkidm = (data & 0x18) >> 3;
 	if (m_linkidm == 2)
@@ -729,6 +843,20 @@ void k056230_device::set_mode(u8 data)
 
 void k056230_device::set_ctrl(u8 data)
 {
+	if (m_context->tracing())
+	{
+		auto &st = m_context->stats;
+		// START and the interrupt enable change all the time: only the other bits make a line
+		if (st.ctrl != (data & 0xfcU))
+		{
+			if (++st.changes <= TRACE_CHANGES)
+				m_context->trace("emu %.3f: control %02x (irq %d, size %u, link %d)\n", machine().time().as_double(), data, BIT(data, 1), (data & 0x18) >> 3, BIT(data, 5));
+			st.ctrl = data & 0xfc;
+		}
+		if (BIT(data, 0))
+			st.starts++;
+	}
+
 	bool start = bool(BIT(data, 0));
 	if (!bool(BIT(data, 1)))
 	{
@@ -780,6 +908,12 @@ void k056230_device::comm_tick()
 {
 	m_context->check_sockets();
 
+	bool const tracing = m_context->tracing();
+	auto &st = m_context->stats;
+	double const now = tracing ? machine().time().as_double() : 0.0;
+	if (tracing)
+		trace_tick(now);
+
 	if (m_linkenable)
 	{
 		// if both sockets are there check ring
@@ -790,6 +924,17 @@ void k056230_device::comm_tick()
 
 			bool raise_irq = (m_irq_state == ASSERT_LINE);
 
+			if (tracing)
+			{
+				st.ticks_linked++;
+				st.rx_max = std::max(st.rx_max, m_context->rx_used());
+				if (!st.gap_reported && (st.last_other >= 0.0) && ((now - st.last_other) > 0.1))
+				{
+					m_context->trace("emu %.3f: no frame of another node for 100 ms, rx fifo %u bytes, tx fifo %u bytes\n", now, m_context->rx_used(), m_context->tx_used());
+					st.gap_reported = true;
+				}
+			}
+
 			if (m_txmode >= 0x00)
 			{
 				// try to read one message
@@ -798,6 +943,9 @@ void k056230_device::comm_tick()
 				{
 					// check if valid id
 					u8 idx = m_buffer[0];
+
+					if (tracing)
+						trace_frame(now, idx);
 
 					if (idx <= 0x07)
 					{
@@ -840,8 +988,13 @@ void k056230_device::comm_tick()
 			// raise irq
 			if (raise_irq)
 			{
+				if (tracing && (m_irq_state != ASSERT_LINE))
+					st.irqs++;
 				set_irq(ASSERT_LINE);
 			}
+
+			if (tracing)
+				st.tx_max = std::max(st.tx_max, m_context->tx_used());
 		}
 	}
 }
@@ -854,7 +1007,79 @@ void k056230_device::comm_send(u8 idx, unsigned frame_size, unsigned data_size)
 	const auto lanc_ram = (u8*)m_ram.target();
 	std::copy_n(&lanc_ram[frame_start], frame_size, &m_buffer[1]);
 
+	if (m_context->tracing())
+	{
+		m_context->stats.frames_tx++;
+		m_context->stats.last_send[idx & 7] = machine().time().as_double();
+	}
+
 	send_frame(data_size);
+}
+
+// one line a second of emulated time, and a line when the connections come or go
+void k056230_device::trace_tick(double now)
+{
+	auto &st = m_context->stats;
+	if (st.period_emu < 0.0)
+	{
+		st.period_emu = now;
+		st.period_wall = m_context->wall_time();
+	}
+	else if ((now - st.period_emu) >= 1.0)
+	{
+		double const wall = m_context->wall_time();
+		double const speed = (wall > st.period_wall) ? ((now - st.period_emu) * 100.0 / (wall - st.period_wall)) : 0.0;
+		m_context->trace(
+				"emu %.3f: speed %.0f%%, ticks %u linked %u, starts %u, irqs %u, tx %u, rx %u %u %u %u %u %u %u %u, own back %u, bad %u, "
+				"rx fifo max %u, tx fifo max %u, longest gap %.1f ms, longest round trip %.1f ms, mode/control changes %u, en %d id %u idm %u size %u txmode %u\n",
+				now, speed, st.ticks, st.ticks_linked, st.starts, st.irqs, st.frames_tx,
+				st.frames_rx[0], st.frames_rx[1], st.frames_rx[2], st.frames_rx[3], st.frames_rx[4], st.frames_rx[5], st.frames_rx[6], st.frames_rx[7],
+				st.frames_own, st.frames_bad, st.rx_max, st.tx_max, st.gap_max * 1000.0, st.rtt_max * 1000.0, st.changes,
+				m_linkenable ? 1 : 0, m_linkid, m_linkidm, m_linksize, m_txmode);
+		st.period_emu = now;
+		st.period_wall = wall;
+		st.ticks = st.ticks_linked = st.starts = st.irqs = st.frames_tx = st.frames_own = st.frames_bad = st.changes = 0;
+		std::fill(std::begin(st.frames_rx), std::end(st.frames_rx), 0U);
+		st.rx_max = st.tx_max = 0;
+		st.gap_max = st.rtt_max = 0.0;
+	}
+	st.ticks++;
+
+	int const connected = m_context->connected() ? 1 : 0;
+	if (connected != st.connected)
+	{
+		m_context->trace("emu %.3f: both connections %s\n", now, connected ? "up" : "not up");
+		st.connected = connected;
+	}
+}
+
+void k056230_device::trace_frame(double now, u8 idx)
+{
+	auto &st = m_context->stats;
+	if (idx > 0x07)
+	{
+		if (!st.frames_bad++)
+			m_context->trace("emu %.3f: frame with id %02x\n", now, idx);
+	}
+	else if ((idx | m_linkidm) != (m_linkid | m_linkidm))
+	{
+		st.frames_rx[idx]++;
+		if (st.last_other >= 0.0)
+		{
+			double const gap = now - st.last_other;
+			st.gap_max = std::max(st.gap_max, gap);
+			if (st.gap_reported)
+				m_context->trace("emu %.3f: frames again after %.1f ms (id %u), rx fifo %u bytes\n", now, gap * 1000.0, idx, m_context->rx_used());
+		}
+		st.last_other = now;
+		st.gap_reported = false;
+	}
+	else
+	{
+		st.frames_own++;
+		if (st.last_send[idx] >= 0.0)
+			st.rtt_max = std::max(st.rtt_max, now - st.last_send[idx]);
+	}
 }
 
 unsigned k056230_device::read_frame(unsigned data_size)

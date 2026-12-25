@@ -63,6 +63,8 @@ private:
 	void comm_send(u8 idx, unsigned frame_size, unsigned data_size);
 	unsigned read_frame(unsigned data_size);
 	void send_frame(unsigned data_size);
+	void trace_tick(double now);
+	void trace_frame(double now, u8 idx);
 };
 
 class k056230_viper_device : public k056230_device
