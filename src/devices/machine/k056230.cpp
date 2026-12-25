@@ -29,6 +29,7 @@ TODO:
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <iostream>
 #include <mutex>
 
@@ -69,6 +70,14 @@ public:
 		if (trace_file && *trace_file)
 			m_trace = std::fopen(trace_file, "a");
 		m_trace_start = std::chrono::steady_clock::now();
+		if (m_trace)
+		{
+			// the other lines count seconds from here: give the local time to match them with screenshots
+			std::time_t const now = std::time(nullptr);
+			char date[32];
+			std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", std::localtime(&now));
+			trace("trace started %s local time\n", date);
+		}
 	}
 
 	~context()
