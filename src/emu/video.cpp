@@ -13,13 +13,13 @@
 
 #include "crsshair.h"
 #include "debugger.h"
+#include "divo.h"
 #include "emuopts.h"
 #include "fileio.h"
 #include "hires3d.h"
 #include "main.h"
 #include "output.h"
 #include "screen.h"
-#include "divo.h"
 
 #include "ui/uimain.h"
 
