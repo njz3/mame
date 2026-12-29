@@ -590,6 +590,7 @@ void nwktr_state::widescreen_vblank(screen_device &screen, bool state)
 			if (matches(a))
 			{
 				site = a + WIDESCREEN_SITE;
+				m_dsp[board]->set_watched_pc(site);
 				osd_printf_verbose("nwk-tr: -widescreen, viewport command of DSP %d at %05x (field of view %.3f times wider)\n", board + 1, site, m_widescreen->wide_factor());
 				break;
 			}
@@ -787,10 +788,12 @@ void nwktr_state::nwktr(machine_config &config)
 	m_audiocpu->set_periodic_int(FUNC(nwktr_state::sound_irq), attotime::from_hz(16.9344_MHz_XTAL / 384 / 128)); // 344.5Hz (44100 / 128)
 
 	ADSP21062(config, m_dsp[0], 36_MHz_XTAL);
+	m_dsp[0]->enable_recompiler();
 	m_dsp[0]->set_boot_mode(adsp21062_device::BOOT_MODE_EPROM);
 	m_dsp[0]->set_addrmap(AS_DATA, &nwktr_state::sharc_map<0>);
 
 	ADSP21062(config, m_dsp[1], 36_MHz_XTAL);
+	m_dsp[1]->enable_recompiler();
 	m_dsp[1]->set_boot_mode(adsp21062_device::BOOT_MODE_EPROM);
 	m_dsp[1]->set_addrmap(AS_DATA, &nwktr_state::sharc_map<1>);
 
