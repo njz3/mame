@@ -242,7 +242,8 @@ void adsp21062_device::dma_op(int channel)
 		}
 	}
 
-	if (channel == 6)
+	// a chained operation only raises the interrupt if PCI is set in its chain pointer
+	if ((channel == 6) && (!m_core->dma_op[channel].chained || BIT(m_core->dma_op[channel].chain_ptr, 17)))
 	{
 		m_core->irptl |= (1 << (channel+10));
 
@@ -326,12 +327,16 @@ TIMER_CALLBACK_MEMBER(adsp21062_device::sharc_dma_callback)
 
 	m_core->dma_op[channel].timer->adjust(attotime::never, 0);
 
-	m_core->irptl |= (1 << (channel+10));
-
-	// DMA interrupt
-	if (m_core->imask & (1 << (channel+10)))
+	// a chained operation only raises the interrupt if PCI is set in its chain pointer
+	if (!m_core->dma_op[channel].chained || BIT(m_core->dma_op[channel].chain_ptr, 17))
 	{
-		m_core->irq_pending |= 1 << (channel+10);
+		m_core->irptl |= (1 << (channel+10));
+
+		// DMA interrupt
+		if (m_core->imask & (1 << (channel+10)))
+		{
+			m_core->irq_pending |= 1 << (channel+10);
+		}
 	}
 
 	dma_op(channel);

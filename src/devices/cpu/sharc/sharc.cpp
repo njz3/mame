@@ -185,6 +185,7 @@ adsp21062_device::adsp21062_device(
 	, m_write_stalled_pending(false)
 	, m_input_update_pending(false)
 	, m_enable_drc(false)
+	, m_watched_pc(~offs_t(0))
 {
 	std::fill(std::begin(m_exception), std::end(m_exception), nullptr);
 }
@@ -243,6 +244,17 @@ void adsp21062_device::enable_recompiler()
 }
 
 
+void adsp21062_device::set_watched_pc(offs_t pc)
+{
+	if (m_watched_pc != pc)
+	{
+		m_watched_pc = pc;
+		if (m_enable_drc)
+			m_core->cache_dirty = 1;
+	}
+}
+
+
 void adsp21062_device::CHANGE_PC(uint32_t newpc)
 {
 	m_core->pc = newpc;
@@ -260,6 +272,18 @@ void adsp21062_device::CHANGE_PC_DELAYED(uint32_t newpc)
 }
 
 TIMER_CALLBACK_MEMBER(adsp21062_device::sharc_iop_delayed_write_callback)
+{
+	sharc_iop_delayed_write();
+
+	m_core->delayed_iop_timer->adjust(attotime::never, 0);
+}
+
+bool adsp21062_device::sharc_iop_delayed_write_pending() const
+{
+	return m_core->delayed_iop_timer->enabled() && !m_core->delayed_iop_timer->expire().is_never();
+}
+
+void adsp21062_device::sharc_iop_delayed_write()
 {
 	switch (m_core->iop_delayed_reg)
 	{
@@ -284,14 +308,21 @@ TIMER_CALLBACK_MEMBER(adsp21062_device::sharc_iop_delayed_write_callback)
 		default:
 			throw emu_fatalerror("SHARC: sharc_iop_delayed_write: unknown IOP register %02X\n", m_core->iop_delayed_reg);
 	}
-
-	m_core->delayed_iop_timer->adjust(attotime::never, 0);
 }
 
 void adsp21062_device::sharc_iop_delayed_w(uint32_t reg, uint32_t data, int cycles)
 {
+	// The recompiler runs whole blocks: the time of the previous write may have come during this one,
+	// which started before it. Do it now, there is only room for one.
+	if (m_enable_drc && sharc_iop_delayed_write_pending())
+		sharc_iop_delayed_write();
+
 	m_core->iop_delayed_reg = reg;
 	m_core->iop_delayed_data = data;
+
+	// the recompiler has not counted the cycles since the start of the block yet
+	if (m_enable_drc && executing())
+		cycles += m_core->block_cycles - 1;
 
 	m_core->delayed_iop_timer->adjust(cycles_to_attotime(cycles), 0);
 }
@@ -359,7 +390,11 @@ uint32_t adsp21062_device::iop_r(offs_t offset)
 
 		case 0x37:      // DMA status
 		{
-			return m_core->dma_status;
+			// for the same reason, a DMA operation about to start is busy already
+			uint32_t pending = 0;
+			if (m_enable_drc && sharc_iop_delayed_write_pending() && BIT(m_core->iop_delayed_data, 0))
+				pending = 1 << (6 + m_core->iop_delayed_reg - 0x1c);
+			return m_core->dma_status | pending;
 		}
 		default:
 		if (!machine().side_effects_disabled())

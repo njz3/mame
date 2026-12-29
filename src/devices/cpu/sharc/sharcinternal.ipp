@@ -235,6 +235,7 @@ struct alignas(16) adsp21062_device::sharc_internal_state
 
 	uint32_t m_max_sram_pc[2];
 	uint32_t force_recompile;
+	uint32_t block_cycles; // cycles since the start of the block at the last IOP register write
 	uint32_t cache_dirty;
 };
 

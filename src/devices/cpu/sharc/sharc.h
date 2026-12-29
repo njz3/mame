@@ -35,6 +35,10 @@ public:
 	void set_boot_mode(const sharc_boot_mode boot_mode) { m_boot_mode = boot_mode; }
 	void enable_recompiler();
 
+	// The recompiler does not keep the PC up to date. It does for this instruction, so that a
+	// memory tap can recognise an access made by it.
+	void set_watched_pc(offs_t pc);
+
 	void external_iop_write(offs_t address, uint32_t data);
 	void external_dma_write(offs_t address, uint64_t data);
 
@@ -307,11 +311,14 @@ private:
 	bool m_write_stalled_pending;
 	bool m_input_update_pending;
 	bool m_enable_drc;
+	offs_t m_watched_pc;
 
 	static std::string disassemble_one(uint32_t pc, uint64_t opcode) ATTR_COLD;
 	void build_opcode_table() ATTR_COLD;
 
 	TIMER_CALLBACK_MEMBER(sharc_iop_delayed_write_callback);
+	bool sharc_iop_delayed_write_pending() const;
+	void sharc_iop_delayed_write();
 	TIMER_CALLBACK_MEMBER(sharc_dma_callback);
 	TIMER_CALLBACK_MEMBER(sharc_update_inputs);
 

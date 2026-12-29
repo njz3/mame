@@ -371,6 +371,7 @@ void adsp21062_device::static_generate_memory_accessors()
 	{
 		alloc_handle(m_dm_write32, "dm_write32");
 
+		uml::code_label const not_iop = label++;
 		uml::code_label const sram_normal_block1 = label++;
 		uml::code_label const check_short = label++;
 		uml::code_label const space_access = label++;
@@ -395,6 +396,10 @@ void adsp21062_device::static_generate_memory_accessors()
 		UML_CMP(block, I1, 0x80000);
 		UML_JMPc(block, COND_B, sram_short);
 		UML_LABEL(block, space_access);
+		UML_CMP(block, I1, 0x100);
+		UML_JMPc(block, COND_AE, not_iop);
+		UML_RECOVER(block, mem(&m_core->block_cycles), MAPVAR_CYCLES);
+		UML_LABEL(block, not_iop);
 		UML_WRITE(block, I1, I0, SIZE_DWORD, SPACE_DATA);
 		UML_RET(block);
 		UML_LABEL(block, sram_short);
@@ -1446,6 +1451,10 @@ void adsp21062_device::generate_sequence_instruction(drcuml_block &block, compil
 
 	/* update the icount map variable */
 	UML_MAPVAR(block, MAPVAR_CYCLES, compiler.cycles);
+
+	/* keep the PC for the watched instruction, and stop at the next one */
+	if ((m_watched_pc != ~offs_t(0)) && ((desc->pc == m_watched_pc) || (desc->pc == m_watched_pc + 1)))
+		UML_MOV(block, mem(&m_core->pc), desc->pc);
 
 	/* if we are debugging, call the debugger */
 	if (debugger_enabled())
