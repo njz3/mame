@@ -781,10 +781,10 @@ void video_manager::update_throttle(attotime emutime)
 		// we want to track time over a longer duration than a single update
 		attoseconds_t real_is_ahead_attoseconds = (m_throttle_emutime - m_throttle_realtime).as_attoseconds();
 
-		// if we're more than 1/10th of a second out, or if we are behind at all and emulation
-		// is taking longer than the real frame, we just need to resync
-		if (real_is_ahead_attoseconds < -ATTOSECONDS_PER_SECOND / 10 ||
-			(real_is_ahead_attoseconds < 0 && std::popcount(m_throttle_history & 0xff) < 6))
+		// if we're more than 1/20th of a second behind, we just need to resync; a smaller delay
+		// is caught up on the next frames: many 3D games draw every second or third frame only,
+		// and resyncing on each of their slow frames would lose the time they need for good
+		if (real_is_ahead_attoseconds < -ATTOSECONDS_PER_SECOND / 20)
 		{
 			if (LOG_THROTTLE)
 				machine().logerror("Resync due to being behind: %s (history=%08X)\n", attotime(0, -real_is_ahead_attoseconds).as_string(18), m_throttle_history);
