@@ -3055,6 +3055,10 @@ void batlgear_state::machine_start()
 {
 	taitotz_state::machine_start();
 
+	// Battle Gear waits here for an interrupt to clear a flag in RAM, once its frame is ready:
+	// about two thirds of the time of the PowerPC. Let each turn of the loop take 5 us.
+	m_maincpu->ppcdrc_add_hotspot(0x40100d18, 0x4bfffdcd, 500);
+
 	save_item(NAME(m_motor_level));
 	save_item(NAME(m_motor_level_written));
 	save_item(NAME(m_afss_reg));
