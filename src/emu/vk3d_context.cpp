@@ -14,6 +14,80 @@
 #include "hires3d.h"
 
 #include <cstring>
+#include <memory>
+
+
+namespace {
+
+// The Vulkan library and one instance, shared by all the contexts and kept
+// until the process ends. Destroying the last instance makes the Vulkan loader
+// unload the driver, while a thread of the NVIDIA one can still be running its
+// code: now and then the program crashed after the game.
+struct shared_vulkan
+{
+	osd::dynamic_module::ptr library;
+	PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
+	VkInstance instance = VK_NULL_HANDLE;
+	u32 api = VK_API_VERSION_1_0;
+
+	bool init(std::string &error);
+};
+
+
+bool shared_vulkan::init(std::string &error)
+{
+	library = osd::dynamic_module::open({ "vulkan-1.dll", "libvulkan.so.1", "libvulkan.so", "libvulkan.1.dylib" });
+	vkGetInstanceProcAddr = library->bind<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr");
+	if (!vkGetInstanceProcAddr)
+	{
+		error = "Vulkan loader not found";
+		return false;
+	}
+	auto const vkCreateInstance = reinterpret_cast<PFN_vkCreateInstance>(vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkCreateInstance"));
+	if (!vkCreateInstance)
+	{
+		error = "vkCreateInstance not found";
+		return false;
+	}
+
+	// Vulkan 1.1 when the loader has it: the frames can then be shared with
+	// the OSD renderer (external memory, adapter LUID)
+	auto const enumerate_version = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
+	u32 loader_version = 0;
+	if (enumerate_version && (enumerate_version(&loader_version) == VK_SUCCESS) && (loader_version >= VK_API_VERSION_1_1))
+		api = VK_API_VERSION_1_1;
+
+	VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
+	app.pApplicationName = "mame3d";
+	app.pEngineName = "mame3d";
+	app.apiVersion = api;
+	VkInstanceCreateInfo instance_info{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+	instance_info.pApplicationInfo = &app;
+	if (vkCreateInstance(&instance_info, nullptr, &instance) != VK_SUCCESS)
+	{
+		error = "vkCreateInstance failed";
+		return false;
+	}
+	return true;
+}
+
+
+shared_vulkan const *get_shared_vulkan(std::string &error)
+{
+	// never freed, not even by the static destructors: they run while the
+	// threads of the driver still exist
+	static shared_vulkan *s_shared = nullptr;
+	if (!s_shared)
+	{
+		auto created = std::make_unique<shared_vulkan>();
+		if (!created->init(error))
+			return nullptr;
+		s_shared = created.release();
+	}
+	return s_shared;
+}
+
+} // anonymous namespace
 
 
 vk3d_context::~vk3d_context()
@@ -29,8 +103,6 @@ vk3d_context::~vk3d_context()
 			vkDestroyCommandPool(device, command_pool, nullptr);
 		vkDestroyDevice(device, nullptr);
 	}
-	if (instance && vkDestroyInstance)
-		vkDestroyInstance(instance, nullptr);
 }
 
 
@@ -54,39 +126,12 @@ bool vk3d_context::load_device_functions()
 
 bool vk3d_context::init_device(std::string &error, VkPhysicalDeviceFeatures const *wanted)
 {
-	library = osd::dynamic_module::open({ "vulkan-1.dll", "libvulkan.so.1", "libvulkan.so", "libvulkan.1.dylib" });
-	vkGetInstanceProcAddr = library->bind<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr");
-	if (!vkGetInstanceProcAddr)
-	{
-		error = "Vulkan loader not found";
+	shared_vulkan const *const shared = get_shared_vulkan(error);
+	if (!shared)
 		return false;
-	}
-	vkCreateInstance = reinterpret_cast<PFN_vkCreateInstance>(vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkCreateInstance"));
-	if (!vkCreateInstance)
-	{
-		error = "vkCreateInstance not found";
-		return false;
-	}
-
-	// Vulkan 1.1 when the loader has it: the frames can then be shared with
-	// the OSD renderer (external memory, adapter LUID)
-	u32 api = VK_API_VERSION_1_0;
-	auto const enumerate_version = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
-	u32 loader_version = 0;
-	if (enumerate_version && (enumerate_version(&loader_version) == VK_SUCCESS) && (loader_version >= VK_API_VERSION_1_1))
-		api = VK_API_VERSION_1_1;
-
-	VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
-	app.pApplicationName = "mame3d";
-	app.pEngineName = "mame3d";
-	app.apiVersion = api;
-	VkInstanceCreateInfo instance_info{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
-	instance_info.pApplicationInfo = &app;
-	if (vkCreateInstance(&instance_info, nullptr, &instance) != VK_SUCCESS)
-	{
-		error = "vkCreateInstance failed";
-		return false;
-	}
+	vkGetInstanceProcAddr = shared->vkGetInstanceProcAddr;
+	instance = shared->instance;
+	u32 const api = shared->api;
 	if (!load_instance_functions())
 	{
 		error = "missing Vulkan instance functions";

@@ -28,7 +28,6 @@
 
 
 #define VK3D_INSTANCE_FUNCTIONS(X) \
-	X(vkDestroyInstance) \
 	X(vkEnumeratePhysicalDevices) \
 	X(vkEnumerateDeviceExtensionProperties) \
 	X(vkGetPhysicalDeviceProperties) \
@@ -161,9 +160,7 @@ public:
 	// submit command_buffer and wait for it (the fence is left unsignaled)
 	bool submit_and_wait();
 
-	osd::dynamic_module::ptr library;
 	PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
-	PFN_vkCreateInstance vkCreateInstance = nullptr;
 #define VK3D_DECLARE(f) PFN_##f f = nullptr;
 	VK3D_INSTANCE_FUNCTIONS(VK3D_DECLARE)
 	VK3D_DEVICE_FUNCTIONS(VK3D_DECLARE)
@@ -174,7 +171,7 @@ public:
 	PFN_vkGetPhysicalDeviceImageFormatProperties2 vkGetPhysicalDeviceImageFormatProperties2 = nullptr;
 	PFN_vkVoidFunction vkGetMemoryWin32HandlePropertiesKHR = nullptr; // see vk3d_share.cpp
 
-	VkInstance instance = VK_NULL_HANDLE;
+	VkInstance instance = VK_NULL_HANDLE; // shared, kept until the process ends
 	VkPhysicalDevice physical = VK_NULL_HANDLE;
 	VkPhysicalDeviceMemoryProperties memory_properties{};
 	VkPhysicalDeviceProperties properties{};
